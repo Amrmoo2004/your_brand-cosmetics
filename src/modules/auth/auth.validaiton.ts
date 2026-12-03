@@ -42,7 +42,7 @@ export const signupSchema = z.object({
 
 export const loginSchema = z.object({
     email: generalFields.email,
-    password: generalFields.password,
+    password: z.string().min(1, "Password is required"),
 });
 
 export const verifyEmailSchema = z.object({

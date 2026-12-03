@@ -87,7 +87,7 @@ class AuthService {
 
     const user = await userModel.findOne({ email: data.email });
     if (!user) {
-      throw new BadRequestException("Invalid email or password");
+      throw new BadRequestException("Invalid credentials");
     }
 
     // if (!user.isVerified) {
@@ -96,7 +96,7 @@ class AuthService {
 
     const isMatch = await comparehash(data.password, user.password!);
     if (!isMatch) {
-      throw new BadRequestException("Invalid email or password");
+      throw new BadRequestException("Invalid credentials");
     }
 
     const token = generateToken({ id: user._id, role: user.role });
@@ -184,11 +184,22 @@ class AuthService {
 
   googleAuth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const data = validation.googleAuthSchema.parse(req.body);
+    const googleClientId = (process.env.GOOGLE_CLIENT_ID || "").trim();
 
-    const ticket = await client.verifyIdToken({
-      idToken: data.idToken,
-      audience: process.env.GOOGLE_CLIENT_ID as string,
-    });
+    if (!googleClientId) {
+      throw new BadRequestException("GOOGLE_CLIENT_ID is not configured on the server");
+    }
+
+    const googleClient = new OAuth2Client(googleClientId);
+    let ticket;
+    try {
+      ticket = await googleClient.verifyIdToken({
+        idToken: data.idToken,
+        audience: googleClientId,
+      });
+    } catch (err: any) {
+      throw new BadRequestException(`Google token verification failed: ${err?.message || "invalid token"}`);
+    }
 
     const payload = ticket.getPayload();
     if (!payload) {
@@ -207,7 +218,7 @@ class AuthService {
       // Create a new user
       user = await userModel.create({
         firstName: given_name || "User",
-        lastName: family_name || "",
+        lastName: family_name || "Member",
         companyName: "N/A",
         country: "N/A",
         email,
@@ -234,6 +245,71 @@ class AuthService {
         role: user.role,
       },
     });
+  };
+
+  getMe = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const userId = (req as any).user._id;
+    const user = await userModel
+      .findById(userId)
+      .select("-password -otp -otpExpiresAt -cardToken")
+      .populate("purchasedPackages");
+    if (!user) {
+      throw new BadRequestException("User not found");
+    }
+    res.status(200).json({ user });
+  };
+
+  updateMe = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const userId = (req as any).user._id;
+    const { firstName, lastName, companyName, country, phone } = req.body || {};
+    const update: Record<string, any> = {};
+    if (typeof firstName === "string" && firstName.trim()) update.firstName = firstName.trim();
+    if (typeof lastName === "string" && lastName.trim()) update.lastName = lastName.trim();
+    if (typeof companyName === "string" && companyName.trim()) update.companyName = companyName.trim();
+    if (typeof country === "string" && country.trim()) update.country = country.trim();
+    if (typeof phone === "string") update.phone = phone.trim();
+
+    const user = await userModel
+      .findByIdAndUpdate(userId, { $set: update }, { new: true })
+      .select("-password -otp -otpExpiresAt -cardToken");
+
+    if (!user) {
+      throw new BadRequestException("User not found");
+    }
+
+    res.status(200).json({ message: "Profile updated successfully", user });
+  };
+
+  changePassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const userId = (req as any).user._id;
+    const { currentPassword, newPassword, confirmPassword } = req.body || {};
+
+    if (!currentPassword || !newPassword) {
+      throw new BadRequestException("Current and new password are required");
+    }
+    if (confirmPassword && newPassword !== confirmPassword) {
+      throw new BadRequestException("Passwords do not match");
+    }
+    if (!/^(?=.*\d)(?=.*[a-z])(?=.*[A-Z]).{8,}$/.test(newPassword)) {
+      throw new BadRequestException(
+        "Password must be at least 8 characters with uppercase, lowercase, and a number"
+      );
+    }
+
+    const user = await userModel.findById(userId);
+    if (!user || !user.password) {
+      throw new BadRequestException("User not found");
+    }
+
+    const isMatch = await comparehash(currentPassword, user.password);
+    if (!isMatch) {
+      throw new BadRequestException("Current password is incorrect");
+    }
+
+    user.password = await generatehash({ plaintext: newPassword });
+    await user.save();
+
+    res.status(200).json({ message: "Password updated successfully" });
   };
 }
 

@@ -16,12 +16,11 @@ router.post(
   subscriptionPackageService.create
 );
 
-// Everyone (including users) can view packages to purchase
-router.get("/", protect, subscriptionPackageService.getAll);
+// Everyone (including public visitors) can view packages to purchase
+router.get("/", subscriptionPackageService.getAll);
 
 router.get(
   "/:id",
-  protect,
   validation({ params: validations.packageIdParamSchema }),
   subscriptionPackageService.getById
 );

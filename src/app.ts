@@ -13,6 +13,7 @@ import mbrRouter from "./modules/mbr/mbr.controller.js";
 import packageRouter from "./modules/subscriptionPackage/subscriptionPackage.controller.js";
 import templateRouter from "./modules/formulaTemplate/formulaTemplate.controller.js";
 import paymentRouter from "./modules/payment/payment.controller.js";
+import analyticsRouter from "./modules/analytics/analytics.controller.js";
 import { paymentService } from "./modules/payment/payment.services.js";
 import { startSubscriptionCron } from "./services/subscriptionCron.js";
 import swaggerUi from "swagger-ui-express";
@@ -84,6 +85,7 @@ app.use(helmet({
     app.use("/api/formulas", formulaRouter);
     app.use("/api/mbrs", mbrRouter);
     app.use("/api/payments", paymentRouter);
+    app.use("/api", analyticsRouter);
     app.post("/api/webhooks/kashier", paymentService.handleWebhook);
 
     app.get("/", (req: Request, res: Response) => {

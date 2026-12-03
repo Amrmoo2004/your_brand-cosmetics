@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const createCheckoutSchema = z.object({
   packageId: z.string().length(24, "Invalid package ID"),
+  billingCycle: z.enum(["monthly", "yearly"]).optional().default("monthly"),
 });
 
 // Kashier webhook payload validation (flexible to accept Kashier's callback structure)

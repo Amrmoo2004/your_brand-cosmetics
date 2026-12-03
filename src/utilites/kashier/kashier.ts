@@ -9,7 +9,7 @@ export const generateKashierHash = (
   },
   apiKey: string
 ): string => {
-  const hashString = `${data.merchantId}.${data.orderId}.${data.amount}.${data.currency}`;
+  const hashString = `/?payment=${data.merchantId}.${data.orderId}.${data.amount}.${data.currency}`;
   return crypto
     .createHmac("sha256", apiKey.trim())
     .update(hashString)
@@ -52,7 +52,7 @@ export function verifyKashierWebhook(payload: any, signature: string): boolean {
     // تجميع كل الاحتمالات الممكنة للمفاتيح اللي في ملف env
     const keysToTest: string[] = [key1, key2];
     if (key1.includes("$")) {
-      const parts = key1.split("$");0
+      const parts = key1.split("$");
       if (parts[0]) keysToTest.push(parts[0]);
       if (parts[1]) keysToTest.push(parts[1]);
     }

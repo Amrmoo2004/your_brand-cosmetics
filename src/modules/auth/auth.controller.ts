@@ -13,5 +13,8 @@ router.post("/forgot-password", validation({ body: validations.forgotPasswordSch
 router.post("/reset-password", validation({ body: validations.resetPasswordSchema }), authservice.resetPassword);
 router.post("/logout", protect, authservice.logout);
 router.post("/google", validation({ body: validations.googleAuthSchema }), authservice.googleAuth);
+router.get("/me", protect, authservice.getMe);
+router.patch("/me", protect, authservice.updateMe);
+router.patch("/change-password", protect, authservice.changePassword);
 
 export default router;

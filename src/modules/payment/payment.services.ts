@@ -21,7 +21,7 @@ class PaymentService {
    * - Returns checkout URL for the frontend to redirect the user
    */
   createCheckout = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const { packageId } = validation.createCheckoutSchema.parse(req.body);
+    const { packageId, billingCycle } = validation.createCheckoutSchema.parse(req.body);
     const userId = (req as any).user._id;
 
     // 1. Validate package exists and is active
@@ -50,16 +50,22 @@ class PaymentService {
     const kashierOrderId = `ORD-${crypto.randomUUID()}`;
 
     // 4. Get Kashier credentials from env
-    const merchantId = process.env.KASHIER_MERCHANT_ID;
-    const apiKey = process.env.KASHIER_API_KEY;
-    const mode = process.env.KASHIER_MODE || "test";
-    const redirectUrl = process.env.KASHIER_REDIRECT_URL;
+    const merchantId = (process.env.KASHIER_MERCHANT_ID || "").replace(/['"\r\n\s]/g, "");
+    const apiKey = (process.env.KASHIER_API_KEY || "").replace(/['"\r\n\s]/g, "");
+    const mode = (process.env.KASHIER_MODE || "test").replace(/['"\r\n\s]/g, "");
+    const redirectUrl = (process.env.KASHIER_REDIRECT_URL || "").trim();
 
     if (!merchantId || !apiKey || !redirectUrl) {
       throw new BadRequestException("Payment gateway is not configured properly");
     }
 
-    const amount = subscriptionPackage.price.toFixed(2);
+    const discount = (subscriptionPackage as any).annualDiscountPercent ?? 20;
+    const finalPrice =
+      billingCycle === "yearly"
+        ? Number((subscriptionPackage.price * 12 * (1 - discount / 100)).toFixed(2))
+        : subscriptionPackage.price;
+
+    const amount = finalPrice.toFixed(2);
     const currency = subscriptionPackage.currency || "EGP";
 
     // 5. Generate HMAC hash for Kashier
@@ -78,7 +84,7 @@ class PaymentService {
       userId,
       packageId,
       kashierOrderId,
-      amount: subscriptionPackage.price,
+      amount: finalPrice,
       currency,
       status: "pending",
     });
@@ -89,7 +95,7 @@ class PaymentService {
         ? "https://checkout.kashier.io"
         : "https://checkout.kashier.io";
 
-    const checkoutUrl = `${baseUrl}/?merchantId=${merchantId}&orderId=${kashierOrderId}&amount=${amount}&currency=${currency}&hash=${hash}&merchantRedirect=${encodeURIComponent(redirectUrl)}&mode=${mode}&display=en`;
+    const checkoutUrl = `${baseUrl}/?merchantId=${merchantId}&orderId=${kashierOrderId}&amount=${amount}&currency=${currency}&hash=${hash}&merchantRedirect=${encodeURIComponent(redirectUrl)}&allowedMethods=card,wallet&mode=${mode}&display=en`;
 
     res.status(200).json({
       message: "Checkout session created successfully",
@@ -128,13 +134,17 @@ class PaymentService {
         (req.body?.data?.hash as string) ||
         (req.body?.hash as string);
 
-      if (receivedSignature) {
-        const isValid = verifyKashierWebhook(req.body, receivedSignature);
-        if (!isValid) {
-          console.error("[Kashier Webhook] Invalid HMAC signature — possible tampering");
-          res.status(403).json({ message: "Invalid signature" });
-          return;
-        }
+      if (!receivedSignature) {
+        console.error("[Kashier Webhook] Missing HMAC signature header");
+        res.status(403).json({ message: "Missing signature" });
+        return;
+      }
+
+      const isValid = verifyKashierWebhook(req.body, receivedSignature);
+      if (!isValid) {
+        console.error("[Kashier Webhook] Invalid HMAC signature — possible tampering");
+        res.status(403).json({ message: "Invalid signature" });
+        return;
       }
 
       // 2. Extract data from webhook body — Kashier nests fields inside req.body.data
