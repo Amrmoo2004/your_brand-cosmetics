@@ -37,17 +37,22 @@ export function verifyKashierWebhook(payload: any, signature: string): boolean {
       .map((k: string) => `${k}=${encodeURIComponent(String(data[k]))}`)
       .join("&");
 
-    const exactUrl = `https://your-brand-formulator.duckdns.org/api/payments/webhook`;
+    const webhookUrls = [
+      process.env.KASHIER_WEBHOOK_URL,
+      "https://api.yourbrandformulator.com/api/webhooks/kashier",
+      "https://api.yourbrandformulator.com/api/payments/webhook",
+    ].filter(Boolean) as string[];
 
     // تجميع كل الاحتمالات الممكنة للرابط
-    const stringsToTest = [
-      `${exactUrl}?${queryUnencoded}`,
-      `${exactUrl}?${queryEncoded}`,
+    const stringsToTest: string[] = [
       `?${queryUnencoded}`,
       `?${queryEncoded}`,
       queryUnencoded,
-      queryEncoded
+      queryEncoded,
     ];
+    for (const url of webhookUrls) {
+      stringsToTest.push(`${url}?${queryUnencoded}`, `${url}?${queryEncoded}`);
+    }
 
     // تجميع كل الاحتمالات الممكنة للمفاتيح اللي في ملف env
     const keysToTest: string[] = [key1, key2];

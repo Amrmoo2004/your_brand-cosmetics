@@ -287,12 +287,13 @@ class PaymentService {
       }
 
 
-      // 5. Determine payment status
+      // 5. Determine payment status (case-insensitive)
+      const orderStatusUpper = String(resolvedOrderStatus || "").toUpperCase();
+      const paymentStatusUpper = String(resolvedPaymentStatus || "").toUpperCase();
+      const successStatuses = ["SUCCESS", "CAPTURED", "PAID", "COMPLETED"];
       const isSuccess =
-        resolvedOrderStatus === "SUCCESS" ||
-        resolvedOrderStatus === "CAPTURED" ||
-        resolvedPaymentStatus === "SUCCESS" ||
-        resolvedPaymentStatus === "CAPTURED";
+        successStatuses.includes(orderStatusUpper) ||
+        successStatuses.includes(paymentStatusUpper);
 
       if (isSuccess) {
         // Update order to paid
