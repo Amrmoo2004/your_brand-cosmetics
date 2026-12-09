@@ -1,0 +1,232 @@
+import { Request, Response, NextFunction } from "express";
+import mongoose from "mongoose";
+import { blogModel } from "../DB/models/blog.model.js";
+import { newsletterModel } from "../DB/models/newsletter.model.js";
+import { userModel } from "../DB/models/user.model.js";
+import { BadRequestException, ApplicationException } from "../../utilites/response/response.js";
+import { stripUndefined } from "../../utilites/helpers/stripUndefined.js";
+import { getAccessTokenFromCookie } from "../../utilites/token/cookie.js";
+import { verifyAccessToken } from "../../utilites/token/token.js";
+import * as validation from "./blog.validation.js";
+
+function slugify(text: string): string {
+  const base = String(text || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, "")
+    .replace(/[\s_-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return base || `article-${Date.now()}`;
+}
+
+async function ensureUniqueSlug(desired: string, excludeId?: string): Promise<string> {
+  const base = slugify(desired);
+  let candidate = base;
+  let counter = 2;
+
+  while (true) {
+    const query: any = { slug: candidate };
+    if (excludeId && mongoose.isValidObjectId(excludeId)) {
+      query._id = { $ne: excludeId };
+    }
+    const exists = await blogModel.exists(query);
+    if (!exists) return candidate;
+    candidate = `${base}-${counter++}`;
+  }
+}
+
+async function isRequestFromAdmin(req: Request): Promise<boolean> {
+  try {
+    const token = getAccessTokenFromCookie(req);
+    if (!token) return false;
+    const decoded: any = verifyAccessToken(token);
+    if (!decoded?.id) return false;
+    const user = await userModel.findById(decoded.id).select("role").lean();
+    return user?.role === "admin";
+  } catch {
+    return false;
+  }
+}
+
+class BlogService {
+  create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const data = validation.createBlogSchema.parse(req.body);
+      const userId = (req as any).user?._id;
+
+      const uniqueSlug = await ensureUniqueSlug(
+        data.slug || data.titleEn || data.titleAr || `article-${Date.now()}`
+      );
+
+      const blog = await blogModel.create(
+        stripUndefined({
+          ...data,
+          slug: uniqueSlug,
+          publishedAt: data.publishedAt ? new Date(data.publishedAt) : new Date(),
+          createdBy: userId,
+        }) as any
+      );
+
+      res.status(201).json({
+        message: "Article created successfully",
+        blog,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { all, category, featured, search } = req.query;
+      const includeDrafts = all === "true" && (await isRequestFromAdmin(req));
+
+      const filter: any = {};
+      if (!includeDrafts) {
+        filter.status = "published";
+      }
+      if (category && typeof category === "string" && category !== "all") {
+        filter.category = category;
+      }
+      if (featured === "true") {
+        filter.featured = true;
+      }
+      if (search && typeof search === "string" && search.trim()) {
+        const regex = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+        filter.$or = [
+          { titleEn: regex },
+          { titleAr: regex },
+          { excerptEn: regex },
+          { excerptAr: regex },
+          { category: regex },
+          { authorName: regex },
+          { tags: regex },
+        ];
+      }
+
+      const blogs = await blogModel
+        .find(filter)
+        .sort({ publishedAt: -1, createdAt: -1 })
+        .lean();
+
+      res.status(200).json({
+        message: "Articles retrieved successfully",
+        count: blogs.length,
+        blogs,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const idOrSlug = String(req.params.id || "").trim();
+      if (!idOrSlug) {
+        throw new BadRequestException("Article identifier is required");
+      }
+
+      const query = mongoose.isValidObjectId(idOrSlug)
+        ? { $or: [{ _id: idOrSlug }, { slug: idOrSlug.toLowerCase() }] }
+        : { slug: idOrSlug.toLowerCase() };
+
+      const blog = await blogModel.findOne(query).lean();
+      if (!blog) {
+        throw new ApplicationException("Article not found", 404);
+      }
+
+      if (blog.status === "draft") {
+        const admin = await isRequestFromAdmin(req);
+        if (!admin) {
+          throw new ApplicationException("Article not found", 404);
+        }
+      }
+
+      res.status(200).json({
+        message: "Article retrieved successfully",
+        blog,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const idOrSlug = String(req.params.id || "").trim();
+      const data = validation.updateBlogSchema.parse(req.body);
+
+      const query = mongoose.isValidObjectId(idOrSlug)
+        ? { _id: idOrSlug }
+        : { slug: idOrSlug.toLowerCase() };
+
+      const existing = await blogModel.findOne(query);
+      if (!existing) {
+        throw new ApplicationException("Article not found", 404);
+      }
+
+      const updatePayload: any = stripUndefined({ ...data });
+      if (data.slug && data.slug !== existing.slug) {
+        updatePayload.slug = await ensureUniqueSlug(data.slug, String(existing._id));
+      }
+      if (data.publishedAt) {
+        updatePayload.publishedAt = new Date(data.publishedAt);
+      }
+
+      const blog = await blogModel.findByIdAndUpdate(existing._id, updatePayload, {
+        new: true,
+        runValidators: true,
+      });
+
+      res.status(200).json({
+        message: "Article updated successfully",
+        blog,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const idOrSlug = String(req.params.id || "").trim();
+      const query = mongoose.isValidObjectId(idOrSlug)
+        ? { _id: idOrSlug }
+        : { slug: idOrSlug.toLowerCase() };
+
+      const deleted = await blogModel.findOneAndDelete(query);
+      if (!deleted) {
+        throw new ApplicationException("Article not found", 404);
+      }
+
+      res.status(200).json({
+        message: "Article deleted successfully",
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  subscribeNewsletter = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const { email } = validation.newsletterSubscribeSchema.parse(req.body);
+      await newsletterModel.findOneAndUpdate(
+        { email: email.toLowerCase() },
+        { email: email.toLowerCase() },
+        { upsert: true, new: true }
+      );
+
+      res.status(200).json({
+        message: "Subscribed to newsletter successfully",
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export const blogService = new BlogService();
