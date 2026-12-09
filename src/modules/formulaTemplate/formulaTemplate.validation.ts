@@ -64,6 +64,7 @@ export const createTemplateSchema = z.object({
   compatibilityRules: z.array(compatibilityRuleZodSchema).optional().default([]),
   methodSteps: z.array(z.string().min(1)).optional().default([]),
   activeStatus: z.boolean().optional().default(true),
+  isFreeTrial: z.boolean().optional(),
 });
 
 export const updateTemplateSchema = createTemplateSchema.partial();

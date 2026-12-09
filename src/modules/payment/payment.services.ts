@@ -537,7 +537,7 @@ class PaymentService {
 
     const user = await userModel
       .findById(userId)
-      .select("planStatus subscriptionEndDate cardLastFour cardBrand purchasedPackages")
+      .select("planStatus subscriptionEndDate cardLastFour cardBrand purchasedPackages freeTrialFormulasUsed")
       .populate("purchasedPackages", "name price currency durationDays")
       .lean();
 
@@ -555,6 +555,10 @@ class PaymentService {
       : [];
     const latestPkg = purchasedList[purchasedList.length - 1] as any;
 
+    const hasActivePaid = user.planStatus === "active" && !isExpired;
+    const freeTrialFormulasUsed = Number((user as any).freeTrialFormulasUsed || 0);
+    const freeTrialAvailable = !hasActivePaid && freeTrialFormulasUsed < 1;
+
     res.status(200).json({
       message: "Subscription status retrieved successfully",
       subscription: {
@@ -562,6 +566,9 @@ class PaymentService {
         planStatus: isExpired ? "expired" : user.planStatus,
         subscriptionEndDate: user.subscriptionEndDate || null,
         isExpired,
+        freeTrialAvailable,
+        freeTrialFormulasUsed,
+        freeTrialLimit: 1,
         daysRemaining: user.subscriptionEndDate
           ? Math.max(0, Math.ceil((new Date(user.subscriptionEndDate).getTime() - now.getTime()) / (1000 * 60 * 60 * 24)))
           : 0,

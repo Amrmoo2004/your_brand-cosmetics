@@ -1,46 +1,71 @@
 import { Request, Response, NextFunction } from "express";
-import { BadRequestException } from "../utilites/response/response.js";
+import { ApplicationException } from "../utilites/response/response.js";
+
+export function hasActivePaidSubscription(user: any): boolean {
+  if (!user) return false;
+  if (user.role === "admin") return true;
+  if (user.planStatus !== "active") return false;
+  if (user.subscriptionEndDate && new Date() > new Date(user.subscriptionEndDate)) {
+    return false;
+  }
+  return true;
+}
 
 /**
- * Middleware: Require Active Subscription
+ * Middleware: Require Active Subscription (or 1 Free Trial Formula)
  *
- * Checks if the authenticated user has an active, non-expired subscription.
- * - Admins bypass this check entirely.
- * - If planStatus is "none" → 403 (no subscription)
- * - If planStatus is "expired" or subscriptionEndDate < now → 403 (expired)
- * - If planStatus is "active" and subscriptionEndDate >= now → allow through
- *
- * Usage: Place AFTER `protect` middleware on content-access routes.
+ * - Admins bypass entirely.
+ * - Users with an active, non-expired paid subscription pass through.
+ * - Logged-in users without a paid subscription get 1 free trial formula:
+ *   - While freeTrialFormulasUsed < 1: can browse templates and create 1 formula.
+ *   - Once freeTrialFormulasUsed >= 1: can still view/edit/validate their existing
+ *     formula (GET/PATCH on /api/formulas), but cannot create additional formulas
+ *     until they subscribe.
  */
-export const requireActiveSubscription = (req: Request, res: Response, next: NextFunction) => {
+export const requireActiveSubscription = (
+  req: Request,
+  _res: Response,
+  next: NextFunction
+) => {
   const user = (req as any).user;
 
-  // Admins bypass subscription check
-  if (user.role === "admin") {
+  if (hasActivePaidSubscription(user)) {
+    (req as any).isFreeTrial = false;
     return next();
   }
 
-  // Check if user has any subscription at all
-  if (!user.planStatus || user.planStatus === "none") {
+  const used = Number(user?.freeTrialFormulasUsed || 0);
+  if (used < 1) {
+    (req as any).isFreeTrial = true;
+    return next();
+  }
+
+  // Allow users who used their 1 free formula to still view/edit/validate that formula
+  const baseUrl = String(req.baseUrl || "");
+  const method = String(req.method || "").toUpperCase();
+  const isViewingOrEditingExistingFormula =
+    baseUrl.includes("/api/formulas") &&
+    (method === "GET" || method === "PATCH") &&
+    !req.path.includes("from-template");
+
+  if (isViewingOrEditingExistingFormula) {
+    (req as any).isFreeTrial = true;
+    return next();
+  }
+
+  if (user?.planStatus === "expired") {
     return next(
-      new BadRequestException("No active subscription. Please subscribe to access this content.")
+      new ApplicationException(
+        "Your subscription has expired. Please renew to continue creating formulas.",
+        403
+      )
     );
   }
 
-  // Check if subscription has expired
-  if (user.planStatus === "expired") {
-    return next(
-      new BadRequestException("Your subscription has expired. Please renew to continue accessing content.")
-    );
-  }
-
-  // Double-check the actual date (real-time check — cron is just a cleanup)
-  if (user.subscriptionEndDate && new Date() > new Date(user.subscriptionEndDate)) {
-    return next(
-      new BadRequestException("Your subscription has expired. Please renew to continue accessing content.")
-    );
-  }
-
-  // Subscription is active — allow through
-  next();
+  return next(
+    new ApplicationException(
+      "You have used your 1 free trial formula. Please subscribe to a plan to create more formulas.",
+      403
+    )
+  );
 };

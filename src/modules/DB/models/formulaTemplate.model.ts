@@ -63,6 +63,7 @@ export interface IFormulaTemplate extends Document {
   compatibilityRules: ICompatibilityRule[];
   methodSteps: string[];
   activeStatus: boolean;
+  isFreeTrial?: boolean;
   createdBy: mongoose.Types.ObjectId;
 }
 
@@ -254,6 +255,10 @@ const formulaTemplateSchema = new Schema<IFormulaTemplate>(
     activeStatus: {
       type: Boolean,
       default: true,
+    },
+    isFreeTrial: {
+      type: Boolean,
+      default: false,
     },
     createdBy: {
       type: Schema.Types.ObjectId,

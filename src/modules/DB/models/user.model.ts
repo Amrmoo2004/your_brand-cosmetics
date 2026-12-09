@@ -21,6 +21,7 @@ export interface IUser extends Document {
   // Subscription Management
   subscriptionEndDate?: Date;
   planStatus: "none" | "active" | "expired";
+  freeTrialFormulasUsed: number;
   // Session Refresh Token (SHA-256 hash only — never raw token)
   refreshTokenHash?: string | undefined;
 }
@@ -106,6 +107,11 @@ const userSchema = new Schema<IUser>(
       type: String,
       enum: ["none", "active", "expired"],
       default: "none",
+    },
+    freeTrialFormulasUsed: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     refreshTokenHash: {
       type: String,

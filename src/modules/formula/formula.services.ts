@@ -102,13 +102,42 @@ class FormulaService {
       throw new BadRequestException("Formula Template not found");
     }
 
-    // Check if user has access to this template's package (unless admin)
+    // Check if user has access to this template's package or an available 1-formula free trial (unless admin)
+    let consumedFreeTrial = false;
     if ((req as any).user.role !== "admin") {
       const { userModel } = await import("../DB/models/user.model.js");
+      const { hasActivePaidSubscription } = await import(
+        "../../middlewares/subscription.middleware.js"
+      );
       const user = await userModel.findById(userId).lean();
-      const purchasedPackages = user?.purchasedPackages.map(String) || [];
-      if (!purchasedPackages.includes(String(template.packageId))) {
-        throw new BadRequestException("You have not purchased access to this template");
+      const hasPaid = hasActivePaidSubscription(user);
+      const purchasedPackages = user?.purchasedPackages?.map(String) || [];
+
+      if (hasPaid) {
+        if (
+          purchasedPackages.length > 0 &&
+          template.packageId &&
+          !purchasedPackages.includes(String(template.packageId))
+        ) {
+          throw new BadRequestException("You have not purchased access to this template");
+        }
+      } else {
+        const used = Number(user?.freeTrialFormulasUsed || 0);
+        if (used >= 1) {
+          throw new BadRequestException(
+            "You have already used your 1 free trial formula. Please subscribe to create more formulas."
+          );
+        }
+        const { getDesignatedTrialTemplateId } = await import(
+          "../formulaTemplate/formulaTemplate.services.js"
+        );
+        const trialId = await getDesignatedTrialTemplateId();
+        if (!trialId || String(template._id) !== trialId) {
+          throw new BadRequestException(
+            "Only the designated trial formula is available during the free trial. Please subscribe for full access."
+          );
+        }
+        consumedFreeTrial = true;
       }
     }
 
@@ -132,9 +161,17 @@ class FormulaService {
       }) as any
     );
 
+    if (consumedFreeTrial) {
+      const { userModel } = await import("../DB/models/user.model.js");
+      await userModel.findByIdAndUpdate(userId, {
+        $inc: { freeTrialFormulasUsed: 1 },
+      });
+    }
+
     res.status(201).json({
       message: "Formula cloned from template successfully",
       formula,
+      usedFreeTrial: consumedFreeTrial,
     });
   };
 
