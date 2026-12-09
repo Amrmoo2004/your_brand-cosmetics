@@ -11,7 +11,8 @@ router.post("/signup", validation({ body: validations.signupSchema }), authservi
 router.post("/login", validation({ body: validations.loginSchema }), authservice.login);
 router.post("/forgot-password", validation({ body: validations.forgotPasswordSchema }), authservice.forgotPassword);
 router.post("/reset-password", validation({ body: validations.resetPasswordSchema }), authservice.resetPassword);
-router.post("/logout", protect, authservice.logout);
+router.post("/refresh", authservice.refresh);
+router.post("/logout", authservice.logout);
 router.post("/google", validation({ body: validations.googleAuthSchema }), authservice.googleAuth);
 router.get("/me", protect, authservice.getMe);
 router.patch("/me", protect, authservice.updateMe);

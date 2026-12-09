@@ -2,9 +2,20 @@ import { Request, Response, NextFunction } from "express";
 import * as validation from "./auth.validaiton.js";
 import { userModel } from "../DB/models/user.model.js";
 import { tokenBlacklistModel } from "../DB/models/tokenBlacklist.model.js";
-import { BadRequestException } from "../../utilites/response/response.js";
+import { BadRequestException, ApplicationException } from "../../utilites/response/response.js";
 import { generatehash, comparehash } from "../../utilites/hashing/hash.js";
-import { generateToken } from "../../utilites/token/token.js";
+import {
+  generateAccessToken,
+  generateRefreshToken,
+  verifyRefreshToken,
+  hashToken,
+} from "../../utilites/token/token.js";
+import {
+  setAuthCookies,
+  clearAuthCookies,
+  getAccessTokenFromCookie,
+  getRefreshTokenFromCookie,
+} from "../../utilites/token/cookie.js";
 import { emailEmitter } from "../../utilites/events/email.event.js";
 import { OAuth2Client } from "google-auth-library";
 
@@ -12,6 +23,18 @@ const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString()
 
 class AuthService {
   constructor() { }
+
+  private issueSession = async (res: Response, user: any): Promise<void> => {
+    const payload = { id: user._id, role: user.role };
+    const accessToken = generateAccessToken(payload);
+    const refreshToken = generateRefreshToken(payload);
+
+    await userModel.findByIdAndUpdate(user._id, {
+      $set: { refreshTokenHash: hashToken(refreshToken) },
+    });
+
+    setAuthCookies(res, accessToken, refreshToken);
+  };
 
   signup = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const data = validation.signupSchema.parse(req.body);
@@ -44,11 +67,10 @@ class AuthService {
     // Emit event to send email in the background
     // emailEmitter.emit("sendVerificationEmail", data.email, otp);
 
-    const token = generateToken({ id: user._id, role: user.role });
+    await this.issueSession(res, user);
 
     res.status(201).json({
       message: "User created successfully.",
-      token,
       user: {
         id: user._id,
         firstName: user.firstName,
@@ -107,16 +129,16 @@ class AuthService {
       throw new BadRequestException("Invalid credentials");
     }
 
-    const token = generateToken({ id: user._id, role: user.role });
+    await this.issueSession(res, user);
 
     res.status(200).json({
       message: "Login successful",
-      token,
       user: {
         id: user._id,
         firstName: user.firstName,
         lastName: user.lastName,
         email: user.email,
+        companyName: user.companyName,
         role: user.role,
       },
     });
@@ -171,22 +193,93 @@ class AuthService {
     });
   };
 
-  logout = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const token = req.headers.authorization?.split(" ")[1];
-
-    if (!token) {
-      throw new BadRequestException("No token provided");
+  refresh = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const refreshToken = getRefreshTokenFromCookie(req);
+    if (!refreshToken) {
+      clearAuthCookies(res);
+      throw new ApplicationException("Refresh session missing, please login again", 401);
     }
 
-    const existingBlacklist = await tokenBlacklistModel.findOne({ token });
-    if (existingBlacklist) {
-      throw new BadRequestException("Token is already invalidated");
+    const blacklisted = await tokenBlacklistModel.findOne({ token: refreshToken });
+    if (blacklisted) {
+      clearAuthCookies(res);
+      throw new ApplicationException("Refresh token has been revoked", 401);
     }
 
-    await tokenBlacklistModel.create({ token });
+    let decoded: any;
+    try {
+      decoded = verifyRefreshToken(refreshToken);
+    } catch {
+      clearAuthCookies(res);
+      throw new ApplicationException("Invalid or expired refresh session", 401);
+    }
+
+    const user = await userModel.findById(decoded.id).select("+refreshTokenHash");
+    if (!user || !user.refreshTokenHash) {
+      clearAuthCookies(res);
+      throw new ApplicationException("Session no longer valid, please login again", 401);
+    }
+
+    // Reuse detection: if presented refresh token does not match the active hash in DB,
+    // revoke the entire session immediately.
+    const incomingHash = hashToken(refreshToken);
+    if (user.refreshTokenHash !== incomingHash) {
+      await userModel.findByIdAndUpdate(user._id, {
+        $unset: { refreshTokenHash: 1 },
+      });
+      clearAuthCookies(res);
+      throw new ApplicationException("Session compromised or already rotated, please login again", 401);
+    }
+
+    // Blacklist old refresh token & issue brand-new rotated pair
+    await tokenBlacklistModel.create({ token: refreshToken }).catch(() => {});
+    await this.issueSession(res, user);
 
     res.status(200).json({
-      message: "Logged out successfully. Token is now blacklisted.",
+      message: "Session refreshed",
+      user: {
+        id: user._id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        companyName: user.companyName,
+        role: user.role,
+      },
+    });
+  };
+
+  logout = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const accessToken = getAccessTokenFromCookie(req);
+    const refreshToken = getRefreshTokenFromCookie(req);
+
+    if (accessToken) {
+      const exists = await tokenBlacklistModel.findOne({ token: accessToken });
+      if (!exists) {
+        await tokenBlacklistModel.create({ token: accessToken }).catch(() => {});
+      }
+    }
+
+    if (refreshToken) {
+      const exists = await tokenBlacklistModel.findOne({ token: refreshToken });
+      if (!exists) {
+        await tokenBlacklistModel.create({ token: refreshToken }).catch(() => {});
+      }
+      try {
+        const decoded: any = verifyRefreshToken(refreshToken);
+        if (decoded?.id) {
+          await userModel.findByIdAndUpdate(decoded.id, {
+            $unset: { refreshTokenHash: 1 },
+          });
+        }
+      } catch {
+        // ignore expired refresh token during logout
+      }
+    }
+
+    clearAuthCookies(res);
+
+    res.status(200).json({
+      message: "Logged out successfully.",
     });
   };
 
@@ -240,16 +333,16 @@ class AuthService {
       }
     }
 
-    const token = generateToken({ id: user._id, role: user.role });
+    await this.issueSession(res, user);
 
     res.status(200).json({
       message: "Google login successful",
-      token,
       user: {
         id: user._id,
         firstName: user.firstName,
         lastName: user.lastName,
         email: user.email,
+        companyName: user.companyName,
         role: user.role,
       },
     });
