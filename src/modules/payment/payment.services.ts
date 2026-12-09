@@ -7,6 +7,7 @@ import { BadRequestException } from "../../utilites/response/response.js";
 import { generateKashierHash, verifyKashierWebhook } from "../../utilites/kashier/kashier.js";
 import { encrypt } from "../../utilites/crypto/enc.js";
 import { decrypt } from "../../utilites/crypto/dec.js";
+import { emailEmitter } from "../../utilites/events/email.event.js";
 import * as validation from "./payment.validation.js";
 
 class PaymentService {
@@ -151,7 +152,8 @@ class PaymentService {
       return;
     }
 
-    if (order.status !== "paid") {
+    const wasAlreadyPaid = order.status === "paid";
+    if (!wasAlreadyPaid) {
       order.status = "paid";
       if (transactionId) order.transactionId = String(transactionId);
       order.paidAt = new Date();
@@ -165,13 +167,34 @@ class PaymentService {
     const subscriptionEndDate = new Date();
     subscriptionEndDate.setDate(subscriptionEndDate.getDate() + durationDays);
 
-    await userModel.findByIdAndUpdate(userId, {
-      $addToSet: { purchasedPackages: order.packageId },
-      $set: {
-        planStatus: "active",
-        subscriptionEndDate,
+    const updatedUser = await userModel.findByIdAndUpdate(
+      userId,
+      {
+        $addToSet: { purchasedPackages: order.packageId },
+        $set: {
+          planStatus: "active",
+          subscriptionEndDate,
+        },
       },
-    });
+      { new: true }
+    );
+
+    if (!wasAlreadyPaid && updatedUser?.email) {
+      emailEmitter.emit("sendInvoiceEmail", {
+        customerName:
+          [updatedUser.firstName, updatedUser.lastName].filter(Boolean).join(" ") ||
+          "Valued Customer",
+        customerEmail: updatedUser.email,
+        orderId: order.kashierOrderId,
+        transactionId: order.transactionId,
+        packageName: subscriptionPackage?.name || "Subscription Plan",
+        amount: order.amount,
+        currency: order.currency || "EGP",
+        paymentMethod: order.paymentMethod || "Card",
+        paidAt: order.paidAt || new Date(),
+        subscriptionEndDate,
+      });
+    }
 
     res.status(200).json({
       message: "Subscription activated successfully",
@@ -317,7 +340,29 @@ class PaymentService {
           }
         }
 
-        await userModel.findByIdAndUpdate(order.userId, userUpdate);
+        const updatedUser = await userModel.findByIdAndUpdate(
+          order.userId,
+          userUpdate,
+          { new: true }
+        );
+
+        if (updatedUser?.email) {
+          emailEmitter.emit("sendInvoiceEmail", {
+            customerName:
+              [updatedUser.firstName, updatedUser.lastName].filter(Boolean).join(" ") ||
+              "Valued Customer",
+            customerEmail: updatedUser.email,
+            orderId: order.kashierOrderId,
+            transactionId: order.transactionId,
+            packageName: subscriptionPackage?.name || "Subscription Plan",
+            amount: order.amount,
+            currency: order.currency || "EGP",
+            paymentMethod: order.paymentMethod || cardBrand || "Card",
+            cardLastFour: cardLastFour || undefined,
+            paidAt: order.paidAt || new Date(),
+            subscriptionEndDate,
+          });
+        }
 
         console.log(
           `[Kashier Webhook] ✅ Payment SUCCESS — Order: ${merchantOrderId}, User: ${order.userId}, Package: ${order.packageId}, Expires: ${subscriptionEndDate.toISOString()}`
@@ -504,9 +549,15 @@ class PaymentService {
       ? now > new Date(user.subscriptionEndDate)
       : false;
 
+    const purchasedList = Array.isArray(user.purchasedPackages)
+      ? user.purchasedPackages
+      : [];
+    const latestPkg = purchasedList[purchasedList.length - 1] as any;
+
     res.status(200).json({
       message: "Subscription status retrieved successfully",
       subscription: {
+        activePlan: latestPkg?.name || null,
         planStatus: isExpired ? "expired" : user.planStatus,
         subscriptionEndDate: user.subscriptionEndDate || null,
         isExpired,

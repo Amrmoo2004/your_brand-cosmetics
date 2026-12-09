@@ -1,6 +1,10 @@
 import { EventEmitter } from "events";
 import { sendemails } from "../emails/nodemailer.js";
-import { htmlTemplate } from "../emails/emailTemplate.js";
+import {
+    htmlTemplate,
+    invoiceEmailTemplate,
+    InvoiceEmailParams,
+} from "../emails/emailTemplate.js";
 
 export const emailEmitter = new EventEmitter();
 
@@ -41,5 +45,20 @@ emailEmitter.on("sendResetPasswordEmail", async (email: string, otp: string) => 
         console.log(`[Event] Reset password email sent successfully to ${email}`);
     } catch (error) {
         console.error(`[Event] Failed to send reset password email to ${email}:`, error);
+    }
+});
+
+// المستمع الثالث: إرسال فاتورة الدفع والاشتراك بعد إتمام الشراء بنجاح
+emailEmitter.on("sendInvoiceEmail", async (params: InvoiceEmailParams) => {
+    try {
+        const emailHtml = invoiceEmailTemplate(params);
+        await sendemails({
+            to: params.customerEmail,
+            subject: `Payment Receipt — ${params.packageName} (${params.orderId})`,
+            html: emailHtml,
+        });
+        console.log(`[Event] Invoice email sent successfully to ${params.customerEmail} for order ${params.orderId}`);
+    } catch (error) {
+        console.error(`[Event] Failed to send invoice email to ${params.customerEmail}:`, error);
     }
 });
