@@ -23,31 +23,72 @@ const swaggerDocument = JSON.parse(
     fs.readFileSync(new URL("../swagger.json", import.meta.url), "utf8")
 );
 
+const sanitizeObject = (obj: any): void => {
+    if (!obj || typeof obj !== "object") return;
+    for (const key of Object.keys(obj)) {
+        if (key.startsWith("$") || key.includes(".")) {
+            delete obj[key];
+            continue;
+        }
+        sanitizeObject(obj[key]);
+    }
+};
+
 export const bootstrap = async (): Promise<express.Application> => {
+    dotenv.config();
+    const isProd = process.env.NODE_ENV === "production";
+
     const app: express.Application = express();
-const corsOptions = {
-  origin: process.env.CORS_ORIGIN || '*',
-  methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
-  allowedHeaders: ['Content-Type', 'Authorization'],
-  optionsSuccessStatus: 204,
-};    app.use(cors(corsOptions));
-app.use(helmet({
-  crossOriginResourcePolicy: { policy: "cross-origin" },
-  contentSecurityPolicy: false,
-  hsts: false,
-}));  
-  
+    app.disable("x-powered-by");
+    app.set("trust proxy", 1);
+
+    const allowedOrigins = (process.env.CORS_ORIGIN || "")
+        .split(",")
+        .map((o) => o.trim().replace(/\/$/, ""))
+        .filter(Boolean);
+
+    const corsOptions: cors.CorsOptions = {
+        origin: (origin, callback) => {
+            // Allow requests with no Origin (e.g. Kashier webhooks, curl, healthchecks)
+            if (!origin) return callback(null, true);
+            if (allowedOrigins.length === 0 || allowedOrigins.includes("*")) {
+                return callback(null, true);
+            }
+            const normalized = origin.replace(/\/$/, "");
+            if (allowedOrigins.includes(normalized)) {
+                return callback(null, true);
+            }
+            return callback(new Error(`CORS blocked for origin: ${origin}`));
+        },
+        methods: "GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS",
+        allowedHeaders: ["Content-Type", "Authorization"],
+        credentials: true,
+        optionsSuccessStatus: 204,
+    };
+    app.use(cors(corsOptions));
+
+    app.use(
+        helmet({
+            crossOriginResourcePolicy: { policy: "cross-origin" },
+            contentSecurityPolicy: false,
+            hsts: isProd
+                ? { maxAge: 31536000, includeSubDomains: true, preload: true }
+                : false,
+            referrerPolicy: { policy: "no-referrer" },
+        })
+    );
+
     app.use(compression());
 
     // ── Rate Limiters ─────────────────────────────────────────────────────────────
-    // Global: 2000 requests per 15 minutes per IP (was 100 — caused 429s due to polling)
+    // Global: 1000 requests per 15 minutes per IP
     const globalLimiter = rateLimit({
         windowMs: 15 * 60 * 1000,
-        max: 2000,
+        max: 1000,
         standardHeaders: true,
         legacyHeaders: false,
-        skip: (req) => req.method === 'OPTIONS', // Don't rate-limit preflight requests
-        message: { success: false, message: 'Too many requests, please try again later.' },
+        skip: (req) => req.method === "OPTIONS" || req.path === "/health",
+        message: { success: false, message: "Too many requests, please try again later." },
     });
     app.use(globalLimiter);
 
@@ -56,26 +97,54 @@ app.use(helmet({
         max: 30,
         standardHeaders: true,
         legacyHeaders: false,
-        skip: (req) => req.method === 'OPTIONS',
-        message: { success: false, message: 'Too many login attempts, please try again later.' },
+        skip: (req) => req.method === "OPTIONS",
+        message: { success: false, message: "Too many login attempts, please try again later." },
     });
     app.use("/auth", authLimiter);
 
-    // ── Standard Middleware ─────────────────────────────────────────────────────
-    dotenv.config();
-    app.use(express.json({
-        verify: (req: any, res, buf) => {
-            req.rawBody = buf;
+    // ── Body Parsers & NoSQL Injection Sanitizer ─────────────────────────────────
+    app.use(
+        express.json({
+            limit: "1mb",
+            verify: (req: any, res, buf) => {
+                req.rawBody = buf;
+            },
+        })
+    );
+    app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+
+    app.use((req: Request, _res: Response, next: NextFunction) => {
+        // Keep Kashier webhook body intact for HMAC signature verification
+        if (
+            req.path === "/api/webhooks/kashier" ||
+            req.path === "/api/payments/webhook"
+        ) {
+            return next();
         }
-    }));
+        sanitizeObject(req.body);
+        sanitizeObject(req.query);
+        sanitizeObject(req.params);
+        next();
+    });
 
     await import("./modules/DB/db.connect.js").then(({ default: connectDB }) => connectDB());
 
     // ── Start Cron Jobs ──────────────────────────────────────────────────────────
     startSubscriptionCron();
 
+    // ── Healthcheck (for Docker / Hostinger) ─────────────────────────────────────
+    app.get("/health", (_req: Request, res: Response) => {
+        res.status(200).json({
+            status: "ok",
+            uptime: Math.floor(process.uptime()),
+            timestamp: new Date().toISOString(),
+        });
+    });
+
     // Routes
-    app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
+    if (!isProd || process.env.ENABLE_SWAGGER === "true") {
+        app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
+    }
     app.use("/auth", authRouter);
     app.use("/api/packages", packageRouter);
     app.use("/api/templates", templateRouter);
@@ -88,20 +157,27 @@ app.use(helmet({
     app.use("/api", analyticsRouter);
     app.post("/api/webhooks/kashier", paymentService.handleWebhook);
 
-    app.get("/", (req: Request, res: Response) => {
+    app.get("/", (_req: Request, res: Response) => {
         res.send({ message: "Hello, the server is secure and running!" });
     });
 
-    app.use((error: any, req: Request, res: Response, next: NextFunction) => {
-        const statusCode = error.statusCode || 500;
-
-        return res.status(statusCode).json({
-            err_message: error.message || "Something went wrong!!",
-            errors: error.details?.validationErrors || undefined,
-            stack: process.env.NODE_ENV === "development" ? error.stack : undefined,
-        });
+    app.use((_req: Request, res: Response) => {
+        res.status(404).json({ err_message: "Route not found" });
     });
 
+    app.use((error: any, _req: Request, res: Response, _next: NextFunction) => {
+        const statusCode = error.statusCode || 500;
+        const message =
+            isProd && statusCode >= 500
+                ? "Internal server error"
+                : error.message || "Something went wrong!!";
+
+        return res.status(statusCode).json({
+            err_message: message,
+            errors: error.details?.validationErrors || undefined,
+            stack: !isProd ? error.stack : undefined,
+        });
+    });
 
     return app;
 };

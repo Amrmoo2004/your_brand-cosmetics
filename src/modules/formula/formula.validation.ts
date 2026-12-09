@@ -1,7 +1,6 @@
 import { z } from "zod";
 import {
   FORMULA_STATUS_OPTIONS,
-  FORMULA_TYPE_OPTIONS,
   MEASUREMENT_UNIT_OPTIONS,
   SHELF_LIFE_OPTIONS,
 } from "../DB/models/formula.model.js";
@@ -25,7 +24,7 @@ export const createFormulaSchema = z.object({
   description: z.string().max(2000).optional(),
   targetBatchSize: z.number().min(0, "Batch size must be positive"),
   measurementUnit: z.enum(MEASUREMENT_UNIT_OPTIONS).optional().default("kg"),
-  formulaType: z.enum(FORMULA_TYPE_OPTIONS),
+  formulaType: z.string().min(2, "Formula type is required").max(100),
   preservationSystem: z.string().max(200).optional(),
   expectedShelfLife: z.enum(SHELF_LIFE_OPTIONS).optional(),
   methodology: z.string().max(200).optional(),

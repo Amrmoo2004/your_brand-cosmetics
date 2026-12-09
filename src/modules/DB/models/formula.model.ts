@@ -29,7 +29,7 @@ export const SHELF_LIFE_OPTIONS = [
 ] as const;
 
 export type FormulaStatus = (typeof FORMULA_STATUS_OPTIONS)[number];
-export type FormulaType = (typeof FORMULA_TYPE_OPTIONS)[number];
+export type FormulaType = string;
 export type MeasurementUnit = (typeof MEASUREMENT_UNIT_OPTIONS)[number];
 export type ShelfLife = (typeof SHELF_LIFE_OPTIONS)[number];
 
@@ -145,8 +145,8 @@ const formulaSchema = new Schema<IFormula>(
     },
     formulaType: {
       type: String,
-      enum: FORMULA_TYPE_OPTIONS,
       required: true,
+      trim: true,
     },
     preservationSystem: {
       type: String,

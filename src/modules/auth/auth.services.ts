@@ -8,9 +8,6 @@ import { generateToken } from "../../utilites/token/token.js";
 import { emailEmitter } from "../../utilites/events/email.event.js";
 import { OAuth2Client } from "google-auth-library";
 
-const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
-
-
 const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
 
 class AuthService {
@@ -42,13 +39,24 @@ class AuthService {
     if (data.phone) {
       userPayload.phone = data.phone;
     }
-    await userModel.create(userPayload);
+    const user = await userModel.create(userPayload);
 
     // Emit event to send email in the background
     // emailEmitter.emit("sendVerificationEmail", data.email, otp);
 
+    const token = generateToken({ id: user._id, role: user.role });
+
     res.status(201).json({
       message: "User created successfully.",
+      token,
+      user: {
+        id: user._id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        companyName: user.companyName,
+        role: user.role,
+      },
     });
   };
 

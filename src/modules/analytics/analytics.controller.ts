@@ -1,18 +1,20 @@
 import { Router, Request, Response, NextFunction } from "express";
-import { protect } from "../../middlewares/auth.middleware.js";
+import { protect, restrictTo } from "../../middlewares/auth.middleware.js";
 import { formulaModel } from "../DB/models/formula.model.js";
 import { ingredientModel } from "../DB/models/ingredient.model.js";
 import { mbrModel } from "../DB/models/mbr.model.js";
 
 const router = Router();
 
-router.use(protect);
+router.use(protect, restrictTo("admin"));
+
+const escapeRegex = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // Global search across formulas, ingredients, and MBRs
 router.get("/search", async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const q = String(req.query.q || "").trim();
-    const regex = q ? new RegExp(q, "i") : null;
+    const q = String(req.query.q || "").trim().slice(0, 100);
+    const regex = q ? new RegExp(escapeRegex(q), "i") : null;
 
     const [formulas, ingredients, mbrs] = await Promise.all([
       formulaModel

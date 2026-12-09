@@ -16,6 +16,13 @@ router.post(
   paymentService.createCheckout
 );
 
+// Verify & activate order immediately when Kashier redirects browser back
+router.post(
+  "/verify-redirect",
+  protect,
+  paymentService.verifyRedirect
+);
+
 // Renew subscription using saved card token
 router.post(
   "/renew",

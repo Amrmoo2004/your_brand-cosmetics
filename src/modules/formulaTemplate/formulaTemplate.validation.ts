@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { FORMULA_TYPE_OPTIONS } from "../DB/models/formula.model.js";
 import {
   RULE_TYPE_OPTIONS,
   RULE_SEVERITY_OPTIONS,
@@ -20,7 +19,13 @@ const templateIngredientSchema = z.object({
   minPercentage: z.number().min(0).max(100).optional(),
   maxPercentage: z.number().min(0).max(100).optional(),
   isRequired: z.boolean().optional().default(false),
-});
+}).refine(
+  (d) =>
+    d.minPercentage === undefined ||
+    d.maxPercentage === undefined ||
+    d.minPercentage <= d.maxPercentage,
+  { message: "Ingredient minPercentage cannot exceed maxPercentage" }
+);
 
 const templatePhaseSchema = z.object({
   phaseId: z.string().length(24, "Invalid phase ID").optional(),
@@ -31,7 +36,13 @@ const templatePhaseSchema = z.object({
   maxItems: z.number().min(1).optional(),
   allowedCategories: z.array(templatePhaseCategorySchema).optional().default([]),
   ingredients: z.array(templateIngredientSchema).optional().default([]),
-});
+}).refine(
+  (d) =>
+    d.minPercentage === undefined ||
+    d.maxPercentage === undefined ||
+    d.minPercentage <= d.maxPercentage,
+  { message: "Phase minPercentage cannot exceed maxPercentage" }
+);
 
 const compatibilityRuleZodSchema = z.object({
   ruleType: z.enum(RULE_TYPE_OPTIONS),
@@ -46,7 +57,7 @@ const compatibilityRuleZodSchema = z.object({
 export const createTemplateSchema = z.object({
   templateName: z.string().min(2, "Template name is required").max(200),
   category: z.string().min(1, "Category is required").max(100),
-  formulaType: z.enum(FORMULA_TYPE_OPTIONS),
+  formulaType: z.string().min(2, "Formula type is required").max(100),
   packageId: z.string().length(24, "Invalid package ID"),
   description: z.string().max(2000).optional(),
   phases: z.array(templatePhaseSchema).optional().default([]),

@@ -106,6 +106,82 @@ class PaymentService {
   };
 
   /**
+   * Step 1.5: Verify Kashier browser redirect callback (works on both localhost & production)
+   */
+  verifyRedirect = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const mode = (process.env.KASHIER_MODE || "test").replace(/['"\r\n\s]/g, "");
+    if (mode === "live") {
+      throw new BadRequestException(
+        "Direct redirect verification is disabled in live mode. Subscription activates via signed Kashier webhook."
+      );
+    }
+
+    const userId = (req as any).user._id;
+    const { merchantOrderId, paymentStatus, transactionId } = req.body || {};
+
+    if (!merchantOrderId) {
+      throw new BadRequestException("merchantOrderId is required");
+    }
+
+    let order = merchantOrderId
+      ? await orderModel.findOne({ kashierOrderId: merchantOrderId, userId })
+      : null;
+
+    if (!order) {
+      order = await orderModel
+        .findOne({ userId, status: "pending" })
+        .sort({ createdAt: -1 });
+    }
+
+    if (!order) {
+      throw new BadRequestException("Order not found for this user");
+    }
+
+    const statusUpper = String(paymentStatus || "").toUpperCase();
+    const isSuccess =
+      statusUpper === "SUCCESS" ||
+      statusUpper === "CAPTURED" ||
+      statusUpper === "PAID";
+
+    if (!isSuccess) {
+      res.status(200).json({
+        message: "Payment not completed",
+        status: order.status,
+      });
+      return;
+    }
+
+    if (order.status !== "paid") {
+      order.status = "paid";
+      if (transactionId) order.transactionId = String(transactionId);
+      order.paidAt = new Date();
+      await order.save();
+    }
+
+    const subscriptionPackage = await subscriptionPackageModel
+      .findById(order.packageId)
+      .lean();
+    const durationDays = subscriptionPackage?.durationDays || 30;
+    const subscriptionEndDate = new Date();
+    subscriptionEndDate.setDate(subscriptionEndDate.getDate() + durationDays);
+
+    await userModel.findByIdAndUpdate(userId, {
+      $addToSet: { purchasedPackages: order.packageId },
+      $set: {
+        planStatus: "active",
+        subscriptionEndDate,
+      },
+    });
+
+    res.status(200).json({
+      message: "Subscription activated successfully",
+      planStatus: "active",
+      subscriptionEndDate,
+      packageName: subscriptionPackage?.name,
+    });
+  };
+
+  /**
    * Step 2: Handle Kashier webhook callback
    * - Verifies HMAC signature (prevents tampering)
    * - Updates order status in DB

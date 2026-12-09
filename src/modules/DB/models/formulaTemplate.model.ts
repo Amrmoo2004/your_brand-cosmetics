@@ -1,5 +1,5 @@
 import mongoose, { Document, Schema } from "mongoose";
-import { FORMULA_TYPE_OPTIONS, FormulaType } from "./formula.model.js";
+import { FormulaType } from "./formula.model.js";
 
 // ── Compatibility Rule Types ─────────────────────────────────────────────
 export const RULE_TYPE_OPTIONS = [
@@ -227,8 +227,8 @@ const formulaTemplateSchema = new Schema<IFormulaTemplate>(
     },
     formulaType: {
       type: String,
-      enum: FORMULA_TYPE_OPTIONS,
       required: true,
+      trim: true,
     },
     packageId: {
       type: Schema.Types.ObjectId,
