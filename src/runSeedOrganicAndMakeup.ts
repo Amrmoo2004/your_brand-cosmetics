@@ -372,21 +372,25 @@ async function run() {
     const raw: RawDataset = JSON.parse(fs.readFileSync(dataPath, "utf8"));
     console.log(`\n📦 Processing ${cfg.packageName}: ${raw.templates.length} templates from ${cfg.fileName}`);
 
-    // 1. Upsert Subscription Package
+    // 1. Upsert Subscription Package (preserving custom admin price/currency/billing options)
     const pkg = await subscriptionPackageModel.findOneAndUpdate(
       { name: cfg.packageName },
       {
-        name: cfg.packageName,
-        description: cfg.packageDescription,
-        price: cfg.packagePrice,
-        allowMonthly: true,
-        allowYearly: true,
-        annualDiscountPercent: 20,
-        currency: "USD",
-        durationDays: 365,
-        features: cfg.packageFeatures,
-        activeStatus: true,
-        createdBy,
+        $set: {
+          description: cfg.packageDescription,
+          features: cfg.packageFeatures,
+          activeStatus: true,
+        },
+        $setOnInsert: {
+          name: cfg.packageName,
+          price: cfg.packagePrice,
+          allowMonthly: true,
+          allowYearly: true,
+          annualDiscountPercent: 20,
+          currency: "USD",
+          durationDays: 365,
+          createdBy,
+        },
       },
       { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true }
     );

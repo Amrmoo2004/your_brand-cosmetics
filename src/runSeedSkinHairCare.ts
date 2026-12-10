@@ -231,28 +231,34 @@ async function run() {
     (await userModel.findOne({ role: "admin" })) || (await userModel.findOne());
   const createdBy = adminUser ? adminUser._id : new mongoose.Types.ObjectId();
 
-  // ── 1. Create / Upsert the new Subscription Package ─────────────────────────
+  // ── 1. Create / Upsert the new Subscription Package (preserving custom admin price/currency)
   const pkg = await subscriptionPackageModel.findOneAndUpdate(
     { name: "Skin & Hair Care Pro" },
     {
-      name: "Skin & Hair Care Pro",
-      description:
-        "Complete cosmetic formulation suite featuring 40 professional Skin & Hair Care templates, 557 cosmetic ingredients, and automatic Q.S. 100% water & lipid base balancing.",
-      price: 99,
-      annualDiscountPercent: 20,
-      currency: "USD",
-      durationDays: 365,
-      features: [
-        "40 Professional Skin & Hair Care Templates",
-        "557 Cosmetic Ingredients Library",
-        "Automatic Q.S. 100% Water & Lipid Base Balancing",
-        "Batch Weight & PDF Formulation Sheets",
-        "Phase & Concentration Validation Rules",
-      ],
-      activeStatus: true,
-      createdBy,
+      $set: {
+        description:
+          "Complete cosmetic formulation suite featuring 40 professional Skin & Hair Care templates, 557 cosmetic ingredients, and automatic Q.S. 100% water & lipid base balancing.",
+        features: [
+          "40 Professional Skin & Hair Care Templates",
+          "557 Cosmetic Ingredients Library",
+          "Automatic Q.S. 100% Water & Lipid Base Balancing",
+          "Batch Weight & PDF Formulation Sheets",
+          "Phase & Concentration Validation Rules",
+        ],
+        activeStatus: true,
+      },
+      $setOnInsert: {
+        name: "Skin & Hair Care Pro",
+        price: 99,
+        allowMonthly: true,
+        allowYearly: true,
+        annualDiscountPercent: 20,
+        currency: "USD",
+        durationDays: 365,
+        createdBy,
+      },
     },
-    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true }
   );
   console.log(`✅ Package ready: "${pkg.name}" (${pkg._id})`);
 
