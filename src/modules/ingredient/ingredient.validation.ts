@@ -30,7 +30,20 @@ export const createIngredientSchema = z.object({
   certifications: z.array(z.enum(CERTIFICATION_OPTIONS)).optional().default([]),
 });
 
-export const updateIngredientSchema = createIngredientSchema.partial();
+export const updateIngredientSchema = z.object({
+  commercialName: z.string().min(2, "Commercial name is required").max(200).optional(),
+  inciName: z.string().min(2, "INCI name is required").max(200).optional(),
+  categoryId: z.string().length(24, "Invalid category ID").optional(),
+  supplier: z.string().max(200).optional(),
+  brand: z.string().max(200).optional(),
+  primaryFunction: z.string().max(500).optional(),
+  technicalDescription: z.string().max(2000).optional(),
+  keyBenefits: z.array(z.string().max(100)).optional(),
+  usageGuidelines: usageGuidelinesSchema.optional(),
+  originSource: z.enum(ORIGIN_SOURCE_OPTIONS).optional(),
+  compatibilityScore: z.number().min(0).max(100).optional(),
+  certifications: z.array(z.enum(CERTIFICATION_OPTIONS)).optional(),
+});
 
 export const ingredientIdParamSchema = z.object({
   id: z.string().length(24, "Invalid ingredient ID"),

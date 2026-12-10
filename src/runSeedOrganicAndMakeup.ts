@@ -606,17 +606,21 @@ async function run() {
       await formulaTemplateModel.findOneAndUpdate(
         { templateName, packageId: pkg._id },
         {
-          templateName,
-          category: cfg.categoryLabel,
-          formulaType,
-          packageId: pkg._id,
-          description: `Professional ${templateName} formulation template with ${tpl.sections.length} structured phases and automatic Q.S. 100% base balancing.`,
-          phases: mappedPhases,
-          compatibilityRules: [],
-          methodSteps: buildMethodSteps(rawName, tpl.sections, cfg.categoryLabel),
-          activeStatus: true,
-          isFreeTrial: false,
-          createdBy,
+          $set: {
+            templateName,
+            category: cfg.categoryLabel,
+            formulaType,
+            packageId: pkg._id,
+            description: `Professional ${templateName} formulation template with ${tpl.sections.length} structured phases and automatic Q.S. 100% base balancing.`,
+            phases: mappedPhases,
+            compatibilityRules: [],
+            methodSteps: buildMethodSteps(rawName, tpl.sections, cfg.categoryLabel),
+            activeStatus: true,
+            createdBy,
+          },
+          $setOnInsert: {
+            isFreeTrial: false,
+          },
         },
         { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true }
       );

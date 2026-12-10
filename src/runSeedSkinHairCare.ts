@@ -452,19 +452,23 @@ async function run() {
     await formulaTemplateModel.findOneAndUpdate(
       { templateName: tpl.formula.name },
       {
-        templateName: tpl.formula.name,
-        category,
-        formulaType,
-        packageId: pkg._id,
-        description: `Professional ${tpl.formula.name} formulation template with ${tpl.sections.length} structured phases and automatic Q.S. 100% base balancing.`,
-        phases: mappedPhases,
-        compatibilityRules: [],
-        methodSteps: buildMethodSteps(tpl.formula.name, tpl.sections),
-        activeStatus: true,
-        isFreeTrial: false,
-        createdBy,
+        $set: {
+          templateName: tpl.formula.name,
+          category,
+          formulaType,
+          packageId: pkg._id,
+          description: `Professional ${tpl.formula.name} formulation template with ${tpl.sections.length} structured phases and automatic Q.S. 100% base balancing.`,
+          phases: mappedPhases,
+          compatibilityRules: [],
+          methodSteps: buildMethodSteps(tpl.formula.name, tpl.sections),
+          activeStatus: true,
+          createdBy,
+        },
+        $setOnInsert: {
+          isFreeTrial: false,
+        },
       },
-      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true }
     );
     seededTemplates++;
   }

@@ -13,7 +13,18 @@ export const createPackageSchema = z.object({
   activeStatus: z.boolean().optional().default(true),
 });
 
-export const updatePackageSchema = createPackageSchema.partial();
+export const updatePackageSchema = z.object({
+  name: z.string().min(2, "Package name is required").max(100).optional(),
+  description: z.string().min(5, "Description is required").max(1000).optional(),
+  price: z.number().min(0, "Price must be positive").optional(),
+  allowMonthly: z.boolean().optional(),
+  allowYearly: z.boolean().optional(),
+  annualDiscountPercent: z.number().min(0).max(80).optional(),
+  currency: z.string().length(3).optional(),
+  durationDays: z.number().min(1, "Duration must be at least 1 day").optional(),
+  features: z.array(z.string().min(1)).optional(),
+  activeStatus: z.boolean().optional(),
+});
 
 export const packageIdParamSchema = z.object({
   id: z.string().length(24, "Invalid package ID"),

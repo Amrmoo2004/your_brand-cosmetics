@@ -68,7 +68,18 @@ export const createTemplateSchema = z.object({
   isFreeTrial: z.boolean().optional(),
 });
 
-export const updateTemplateSchema = createTemplateSchema.partial();
+export const updateTemplateSchema = z.object({
+  templateName: z.string().min(2, "Template name is required").max(200).optional(),
+  category: z.string().min(1, "Category is required").max(100).optional(),
+  formulaType: z.string().min(2, "Formula type is required").max(100).optional(),
+  packageId: z.string().length(24, "Invalid package ID").optional(),
+  description: z.string().max(2000).optional(),
+  phases: z.array(templatePhaseSchema).optional(),
+  compatibilityRules: z.array(compatibilityRuleZodSchema).optional(),
+  methodSteps: z.array(z.string().min(1)).optional(),
+  activeStatus: z.boolean().optional(),
+  isFreeTrial: z.boolean().optional(),
+});
 
 export const templateIdParamSchema = z.object({
   id: z.string().length(24, "Invalid template ID"),
