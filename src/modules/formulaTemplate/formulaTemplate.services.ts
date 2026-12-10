@@ -100,13 +100,26 @@ class FormulaTemplateService {
         .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId usageGuidelines")
         .lean();
     } else {
-      // Lightweight summary: excludes only the massive nested ingredients/categories arrays (~40 KB vs ~15 MB)
-      templates = await formulaTemplateModel
+      // Lightweight summary: computes exact ingredientCount, then strips heavy nested arrays (~40 KB vs ~15 MB)
+      const rawList = await formulaTemplateModel
         .find(filter)
-        .select("-phases.ingredients -phases.allowedCategories -compatibilityRules")
+        .select("-phases.allowedCategories -compatibilityRules")
         .populate("packageId", "name")
         .sort({ createdAt: -1 })
         .lean();
+
+      templates = rawList.map((tpl: any) => {
+        const phases = Array.isArray(tpl.phases) ? tpl.phases : [];
+        const ingredientCount = phases.reduce(
+          (sum: number, p: any) => sum + (Array.isArray(p?.ingredients) ? p.ingredients.length : 0),
+          0
+        );
+        return {
+          ...tpl,
+          ingredientCount,
+          phases: phases.map(({ ingredients: _omit, ...restPhase }: any) => restPhase),
+        };
+      });
     }
 
     memoryCache.set(cacheKey, templates, 5 * 60 * 1000);
