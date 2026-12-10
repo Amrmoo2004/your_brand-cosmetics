@@ -104,7 +104,12 @@ class PaymentService {
         ? "https://checkout.kashier.io"
         : "https://checkout.kashier.io";
 
-    const checkoutUrl = `${baseUrl}/?merchantId=${merchantId}&orderId=${kashierOrderId}&amount=${amount}&currency=${currency}&hash=${hash}&merchantRedirect=${encodeURIComponent(redirectUrl)}&allowedMethods=card,wallet&mode=${mode}&display=en`;
+    const webhookUrl = (
+      process.env.KASHIER_WEBHOOK_URL ||
+      "https://api.yourbrandformulator.com/api/webhooks/kashier"
+    ).trim();
+
+    const checkoutUrl = `${baseUrl}/?merchantId=${merchantId}&orderId=${kashierOrderId}&amount=${amount}&currency=${currency}&hash=${hash}&merchantRedirect=${encodeURIComponent(redirectUrl)}&serverWebhook=${encodeURIComponent(webhookUrl)}&allowedMethods=card,wallet&mode=${mode}&display=en`;
 
     res.status(200).json({
       message: "Checkout session created successfully",
@@ -118,15 +123,19 @@ class PaymentService {
    * Step 1.5: Verify Kashier browser redirect callback (works on both localhost & production)
    */
   verifyRedirect = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const mode = (process.env.KASHIER_MODE || "test").replace(/['"\r\n\s]/g, "");
+    const mode = (process.env.KASHIER_MODE || "test").replace(/['"\r\n\s]/g, "").toLowerCase();
+    const userId = (req as any).user._id;
+    const { merchantOrderId, paymentStatus, transactionId } = req.body || {};
+
+    console.log(
+      `[Kashier verifyRedirect] mode=${mode} userId=${userId} orderId=${merchantOrderId} status=${paymentStatus} tx=${transactionId}`
+    );
+
     if (mode === "live") {
       throw new BadRequestException(
         "Direct redirect verification is disabled in live mode. Subscription activates via signed Kashier webhook."
       );
     }
-
-    const userId = (req as any).user._id;
-    const { merchantOrderId, paymentStatus, transactionId } = req.body || {};
 
     if (!merchantOrderId) {
       throw new BadRequestException("merchantOrderId is required");
@@ -150,7 +159,9 @@ class PaymentService {
     const isSuccess =
       statusUpper === "SUCCESS" ||
       statusUpper === "CAPTURED" ||
-      statusUpper === "PAID";
+      statusUpper === "PAID" ||
+      statusUpper === "APPROVED" ||
+      statusUpper === "COMPLETED";
 
     if (!isSuccess) {
       res.status(200).json({
@@ -298,7 +309,7 @@ class PaymentService {
       // 5. Determine payment status (case-insensitive)
       const orderStatusUpper = String(resolvedOrderStatus || "").toUpperCase();
       const paymentStatusUpper = String(resolvedPaymentStatus || "").toUpperCase();
-      const successStatuses = ["SUCCESS", "CAPTURED", "PAID", "COMPLETED"];
+      const successStatuses = ["SUCCESS", "CAPTURED", "PAID", "COMPLETED", "APPROVED"];
       const isSuccess =
         successStatuses.includes(orderStatusUpper) ||
         successStatuses.includes(paymentStatusUpper);
