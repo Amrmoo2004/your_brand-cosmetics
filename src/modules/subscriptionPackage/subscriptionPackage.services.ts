@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { subscriptionPackageModel } from "../DB/models/subscriptionPackage.model.js";
 import { BadRequestException } from "../../utilites/response/response.js";
 import { stripUndefined } from "../../utilites/helpers/stripUndefined.js";
+import { memoryCache } from "../../utilites/cache/memoryCache.js";
 import * as validation from "./subscriptionPackage.validation.js";
 
 class SubscriptionPackageService {
@@ -14,6 +15,7 @@ class SubscriptionPackageService {
     const subscriptionPackage = await subscriptionPackageModel.create(
       stripUndefined({ ...data, createdBy: userId }) as any
     );
+    memoryCache.invalidatePrefix("packages:");
 
     res.status(201).json({
       message: "Subscription Package created successfully",
@@ -22,10 +24,16 @@ class SubscriptionPackageService {
   };
 
   getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const packages = await subscriptionPackageModel
-      .find()
-      .sort({ price: 1 })
-      .lean();
+    const cacheKey = "packages:all";
+    let packages = memoryCache.get<any[]>(cacheKey);
+
+    if (!packages) {
+      packages = await subscriptionPackageModel
+        .find()
+        .sort({ price: 1 })
+        .lean();
+      memoryCache.set(cacheKey, packages, 5 * 60 * 1000);
+    }
 
     res.status(200).json({
       message: "Subscription Packages retrieved successfully",
@@ -61,6 +69,8 @@ class SubscriptionPackageService {
     if (!subscriptionPackage) {
       throw new BadRequestException("Subscription Package not found");
     }
+    memoryCache.invalidatePrefix("packages:");
+    memoryCache.invalidatePrefix("templates:");
 
     res.status(200).json({
       message: "Subscription Package updated successfully",
@@ -75,6 +85,8 @@ class SubscriptionPackageService {
     if (!subscriptionPackage) {
       throw new BadRequestException("Subscription Package not found");
     }
+    memoryCache.invalidatePrefix("packages:");
+    memoryCache.invalidatePrefix("templates:");
 
     res.status(200).json({
       message: "Subscription Package deleted successfully",

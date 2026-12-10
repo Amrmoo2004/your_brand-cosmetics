@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { ingredientCategoryModel } from "../DB/models/ingredientCategory.model.js";
 import { BadRequestException } from "../../utilites/response/response.js";
 import { stripUndefined } from "../../utilites/helpers/stripUndefined.js";
+import { memoryCache } from "../../utilites/cache/memoryCache.js";
 import * as validation from "./ingredientCategory.validation.js";
 
 class IngredientCategoryService {
@@ -19,6 +20,7 @@ class IngredientCategoryService {
     const category = await ingredientCategoryModel.create(
       stripUndefined({ ...data, createdBy: userId }) as any
     );
+    memoryCache.invalidatePrefix("categories:");
 
     res.status(201).json({
       message: "Category created successfully",
@@ -28,16 +30,21 @@ class IngredientCategoryService {
 
   getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const { activeOnly } = req.query;
+    const cacheKey = activeOnly === "true" ? "categories:active" : "categories:all";
 
-    const filter: any = {};
-    if (activeOnly === "true") {
-      filter.activeStatus = true;
+    let categories = memoryCache.get<any[]>(cacheKey);
+    if (!categories) {
+      const filter: any = {};
+      if (activeOnly === "true") {
+        filter.activeStatus = true;
+      }
+
+      categories = await ingredientCategoryModel
+        .find(filter)
+        .sort({ displayOrder: 1 })
+        .lean();
+      memoryCache.set(cacheKey, categories, 5 * 60 * 1000);
     }
-
-    const categories = await ingredientCategoryModel
-      .find(filter)
-      .sort({ displayOrder: 1 })
-      .lean();
 
     res.status(200).json({
       message: "Categories retrieved successfully",
@@ -82,6 +89,7 @@ class IngredientCategoryService {
     if (!category) {
       throw new BadRequestException("Category not found");
     }
+    memoryCache.invalidatePrefix("categories:");
 
     res.status(200).json({
       message: "Category updated successfully",
@@ -96,6 +104,7 @@ class IngredientCategoryService {
     if (!category) {
       throw new BadRequestException("Category not found");
     }
+    memoryCache.invalidatePrefix("categories:");
 
     res.status(200).json({
       message: "Category deleted successfully",

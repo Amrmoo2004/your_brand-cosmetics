@@ -1,12 +1,118 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { protect, restrictTo } from "../../middlewares/auth.middleware.js";
 import { formulaModel } from "../DB/models/formula.model.js";
+import { formulaTemplateModel } from "../DB/models/formulaTemplate.model.js";
 import { ingredientModel } from "../DB/models/ingredient.model.js";
 import { mbrModel } from "../DB/models/mbr.model.js";
 
 const router = Router();
 
 router.use(protect, restrictTo("admin"));
+
+// Fast aggregated dashboard summary using countDocuments + limit(5)
+router.get("/summary", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const [
+      formulaCount,
+      approvedFormulaCount,
+      templateCount,
+      ingredientCount,
+      mbrCount,
+      recentUserFormulas,
+      recentTemplates,
+      recentIngredients,
+      recentMbrs,
+    ] = await Promise.all([
+      formulaModel.countDocuments(),
+      formulaModel.countDocuments({ status: { $regex: /approv/i } }),
+      formulaTemplateModel.countDocuments(),
+      ingredientModel.countDocuments(),
+      mbrModel.countDocuments(),
+      formulaModel
+        .find()
+        .select("formulaName category status createdAt updatedAt")
+        .sort({ updatedAt: -1 })
+        .limit(5)
+        .lean(),
+      formulaTemplateModel
+        .find()
+        .select("templateName category formulaType createdAt updatedAt")
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .lean(),
+      ingredientModel
+        .find()
+        .select("commercialName inciName createdAt")
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .lean(),
+      mbrModel
+        .find()
+        .select("batchNumber status createdAt updatedAt formulaId")
+        .populate("formulaId", "formulaName")
+        .sort({ updatedAt: -1 })
+        .limit(5)
+        .lean(),
+    ]);
+
+    const recentFormulas = [
+      ...recentUserFormulas,
+      ...recentTemplates.map((tpl: any) => ({
+        ...tpl,
+        formulaName: tpl.templateName,
+        category: tpl.category || "Skincare",
+        isTemplate: true,
+      })),
+    ].slice(0, 5);
+
+    const notifications = [
+      ...recentUserFormulas.map((f: any) => ({
+        id: `f-${f._id}`,
+        type: "formula",
+        title: `Formula: ${f.formulaName}`,
+        message: `Status: ${f.status || "Draft"} • Category: ${f.category || "—"}`,
+        createdAt: f.updatedAt || f.createdAt,
+      })),
+      ...recentIngredients.map((i: any) => ({
+        id: `i-${i._id}`,
+        type: "ingredient",
+        title: `Ingredient Added: ${i.commercialName}`,
+        message: `INCI: ${i.inciName}`,
+        createdAt: i.createdAt,
+      })),
+      ...recentMbrs.map((m: any) => ({
+        id: `m-${m._id}`,
+        type: "manufacturing",
+        title: `Manufacturing Sheet: ${m.batchNumber || m._id}`,
+        message: `Status: ${m.status || "Draft"}`,
+        createdAt: m.updatedAt || m.createdAt,
+      })),
+    ]
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+      )
+      .slice(0, 5);
+
+    const approvedRate =
+      formulaCount > 0
+        ? `${Math.round((approvedFormulaCount / formulaCount) * 100)}%`
+        : "0%";
+
+    res.status(200).json({
+      counts: {
+        formulas: formulaCount + templateCount,
+        ingredients: ingredientCount,
+        mbrs: mbrCount,
+        approvedRate,
+      },
+      recentFormulas,
+      recentActivity: notifications,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 const escapeRegex = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

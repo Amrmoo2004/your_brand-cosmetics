@@ -4,6 +4,7 @@ import { userModel } from "../DB/models/user.model.js";
 import { BadRequestException } from "../../utilites/response/response.js";
 import { stripUndefined } from "../../utilites/helpers/stripUndefined.js";
 import { hasActivePaidSubscription } from "../../middlewares/subscription.middleware.js";
+import { memoryCache } from "../../utilites/cache/memoryCache.js";
 import * as validation from "./formulaTemplate.validation.js";
 
 /**
@@ -39,6 +40,7 @@ class FormulaTemplateService {
     const template = await formulaTemplateModel.create(
       stripUndefined({ ...data, createdBy: userId }) as any
     );
+    memoryCache.invalidatePrefix("templates:");
 
     res.status(201).json({
       message: "Formula Template created successfully",
@@ -49,17 +51,20 @@ class FormulaTemplateService {
   getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const userRole = (req as any).user.role;
     const userId = (req as any).user._id;
+    const isFull = req.query.full === "true";
 
-    let filter = {};
+    let filter: Record<string, any> = {};
+    let cacheKey = `templates:list:admin:${isFull ? "full" : "lite"}`;
 
     // If user is not admin:
     // - Paid subscribers see templates from their purchased packages
     // - Free-trial users see ONLY the single designated trial template
     if (userRole !== "admin") {
-      const user = await userModel.findById(userId).lean();
+      const user = await userModel.findById(userId).select("planStatus subscriptionEndDate purchasedPackages").lean();
       if (hasActivePaidSubscription(user)) {
-        const purchasedPackages = user?.purchasedPackages || [];
+        const purchasedPackages = (user?.purchasedPackages || []).map(String).sort();
         filter = { packageId: { $in: purchasedPackages }, activeStatus: true };
+        cacheKey = `templates:list:pkgs:${purchasedPackages.join(",")}:${isFull ? "full" : "lite"}`;
       } else {
         const trialId = await getDesignatedTrialTemplateId();
         if (!trialId) {
@@ -71,16 +76,42 @@ class FormulaTemplateService {
           return;
         }
         filter = { _id: trialId, activeStatus: true };
+        cacheKey = `templates:list:trial:${trialId}:${isFull ? "full" : "lite"}`;
       }
     }
 
-    const templates = await formulaTemplateModel
-      .find(filter)
-      .populate("packageId", "name")
-      .populate("phases.phaseId", "name code description assignedCategories")
-      .populate("phases.allowedCategories.categoryId", "name code iconEnum description")
-      .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId usageGuidelines")
-      .lean();
+    const cached = memoryCache.get<any[]>(cacheKey);
+    if (cached) {
+      res.status(200).json({
+        message: "Formula Templates retrieved successfully",
+        count: cached.length,
+        templates: cached,
+      });
+      return;
+    }
+
+    let templates: any[];
+    if (isFull) {
+      templates = await formulaTemplateModel
+        .find(filter)
+        .populate("packageId", "name")
+        .populate("phases.phaseId", "name code description assignedCategories")
+        .populate("phases.allowedCategories.categoryId", "name code iconEnum description")
+        .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId usageGuidelines")
+        .lean();
+    } else {
+      // Lightweight summary: drops heavy nested ingredient populates (~25 KB vs ~15 MB)
+      templates = await formulaTemplateModel
+        .find(filter)
+        .select(
+          "templateName category formulaType packageId description activeStatus isFreeTrial createdAt updatedAt phases.phaseName phases._id"
+        )
+        .populate("packageId", "name")
+        .sort({ createdAt: -1 })
+        .lean();
+    }
+
+    memoryCache.set(cacheKey, templates, 5 * 60 * 1000);
 
     res.status(200).json({
       message: "Formula Templates retrieved successfully",
@@ -94,13 +125,22 @@ class FormulaTemplateService {
     const userRole = (req as any).user.role;
     const userId = (req as any).user._id;
 
-    const template = await formulaTemplateModel
-      .findById(id)
-      .populate("packageId", "name")
-      .populate("phases.phaseId", "name code description assignedCategories")
-      .populate("phases.allowedCategories.categoryId", "name code iconEnum description")
-      .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId usageGuidelines")
-      .lean();
+    const itemCacheKey = `templates:item:${id}`;
+    let template = memoryCache.get<any>(itemCacheKey);
+
+    if (!template) {
+      template = await formulaTemplateModel
+        .findById(id)
+        .populate("packageId", "name")
+        .populate("phases.phaseId", "name code description assignedCategories")
+        .populate("phases.allowedCategories.categoryId", "name code iconEnum description")
+        .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId technicalDescription usageGuidelines")
+        .lean();
+
+      if (template) {
+        memoryCache.set(itemCacheKey, template, 5 * 60 * 1000);
+      }
+    }
 
     if (!template) {
       throw new BadRequestException("Formula Template not found");
@@ -148,6 +188,7 @@ class FormulaTemplateService {
     if (!template) {
       throw new BadRequestException("Formula Template not found");
     }
+    memoryCache.invalidatePrefix("templates:");
 
     res.status(200).json({
       message: "Formula Template updated successfully",
@@ -162,6 +203,7 @@ class FormulaTemplateService {
     if (!template) {
       throw new BadRequestException("Formula Template not found");
     }
+    memoryCache.invalidatePrefix("templates:");
 
     res.status(200).json({
       message: "Formula Template deleted successfully",

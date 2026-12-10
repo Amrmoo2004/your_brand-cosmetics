@@ -134,6 +134,9 @@ ingredientSchema.index(
   { commercialName: "text", inciName: "text", primaryFunction: "text" },
   { name: "ingredient_text_search" }
 );
+ingredientSchema.index({ categoryId: 1, createdAt: -1 });
+ingredientSchema.index({ originSource: 1, compatibilityScore: -1 });
+ingredientSchema.index({ createdAt: -1 });
 
 export const ingredientModel = mongoose.model<IIngredient>(
   "Ingredient",

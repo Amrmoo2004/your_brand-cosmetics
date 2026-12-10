@@ -65,4 +65,7 @@ const orderSchema = new Schema<IOrder>(
   }
 );
 
+orderSchema.index({ userId: 1, createdAt: -1 });
+orderSchema.index({ status: 1, createdAt: -1 });
+
 export const orderModel = mongoose.model<IOrder>("Order", orderSchema);

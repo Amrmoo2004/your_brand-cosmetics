@@ -276,6 +276,11 @@ const formulaTemplateSchema = new Schema<IFormulaTemplate>(
   }
 );
 
+formulaTemplateSchema.index({ packageId: 1, activeStatus: 1 });
+formulaTemplateSchema.index({ activeStatus: 1, isFreeTrial: 1 });
+formulaTemplateSchema.index({ category: 1, activeStatus: 1 });
+formulaTemplateSchema.index({ createdAt: -1 });
+
 export const formulaTemplateModel = mongoose.model<IFormulaTemplate>(
   "FormulaTemplate",
   formulaTemplateSchema

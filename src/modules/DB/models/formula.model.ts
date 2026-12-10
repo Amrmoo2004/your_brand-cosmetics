@@ -198,4 +198,8 @@ const formulaSchema = new Schema<IFormula>(
   }
 );
 
+formulaSchema.index({ createdBy: 1, updatedAt: -1 });
+formulaSchema.index({ status: 1, updatedAt: -1 });
+formulaSchema.index({ updatedAt: -1 });
+
 export const formulaModel = mongoose.model<IFormula>("Formula", formulaSchema);

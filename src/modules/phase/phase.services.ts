@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { phaseModel } from "../DB/models/phase.model.js";
 import { BadRequestException } from "../../utilites/response/response.js";
 import { stripUndefined } from "../../utilites/helpers/stripUndefined.js";
+import { memoryCache } from "../../utilites/cache/memoryCache.js";
 import * as validation from "./phase.validation.js";
 
 class PhaseService {
@@ -14,6 +15,7 @@ class PhaseService {
     const phase = await phaseModel.create(
       stripUndefined({ ...data, createdBy: userId }) as any
     );
+    memoryCache.invalidatePrefix("phases:");
 
     res.status(201).json({
       message: "Phase created successfully",
@@ -22,11 +24,17 @@ class PhaseService {
   };
 
   getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const phases = await phaseModel
-      .find()
-      .populate("assignedCategories", "name code iconEnum")
-      .sort({ createdAt: -1 })
-      .lean();
+    const cacheKey = "phases:all";
+    let phases = memoryCache.get<any[]>(cacheKey);
+
+    if (!phases) {
+      phases = await phaseModel
+        .find()
+        .populate("assignedCategories", "name code iconEnum")
+        .sort({ createdAt: -1 })
+        .lean();
+      memoryCache.set(cacheKey, phases, 5 * 60 * 1000);
+    }
 
     res.status(200).json({
       message: "Phases retrieved successfully",
@@ -65,6 +73,7 @@ class PhaseService {
     if (!phase) {
       throw new BadRequestException("Phase not found");
     }
+    memoryCache.invalidatePrefix("phases:");
 
     res.status(200).json({
       message: "Phase updated successfully",
@@ -79,6 +88,7 @@ class PhaseService {
     if (!phase) {
       throw new BadRequestException("Phase not found");
     }
+    memoryCache.invalidatePrefix("phases:");
 
     res.status(200).json({
       message: "Phase deleted successfully",
