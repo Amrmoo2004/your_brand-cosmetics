@@ -4,11 +4,42 @@ import { subscriptionPackageModel } from "../DB/models/subscriptionPackage.model
 import { orderModel } from "../DB/models/order.model.js";
 import { userModel } from "../DB/models/user.model.js";
 import { BadRequestException } from "../../utilites/response/response.js";
-import { generateKashierHash, verifyKashierWebhook } from "../../utilites/kashier/kashier.js";
+import { generateKashierHash, verifyKashierWebhook, verifyKashierRedirectSignature } from "../../utilites/kashier/kashier.js";
 import { encrypt } from "../../utilites/crypto/enc.js";
 import { decrypt } from "../../utilites/crypto/dec.js";
 import { emailEmitter } from "../../utilites/events/email.event.js";
 import * as validation from "./payment.validation.js";
+
+const SUCCESS_STATUSES = ["SUCCESS", "CAPTURED", "PAID", "COMPLETED", "APPROVED"];
+const FAILURE_STATUSES = [
+  "FAILURE",
+  "FAILED",
+  "FAIL",
+  "DECLINED",
+  "REJECTED",
+  "CANCELLED",
+  "CANCELED",
+  "ERROR",
+  "EXPIRED",
+  "VOIDED",
+];
+
+/**
+ * How many days of access a paid order grants.
+ * - yearly  -> 365 days
+ * - monthly -> the package's own duration if it is a short (< 365d) period, else 30 days
+ * - legacy orders without a stored billing cycle keep the old behaviour (package.durationDays)
+ */
+function computeAccessDays(
+  order: { billingCycle?: string | null },
+  pkg: { durationDays?: number } | null | undefined,
+  fallback: number
+): number {
+  const pkgDays = Number(pkg?.durationDays) || fallback;
+  if (order.billingCycle === "yearly") return 365;
+  if (order.billingCycle === "monthly") return pkgDays < 365 ? pkgDays : 30;
+  return pkgDays;
+}
 
 class PaymentService {
   constructor() {}
@@ -95,6 +126,7 @@ class PaymentService {
       kashierOrderId,
       amount: finalPrice,
       currency,
+      billingCycle: allowMonthly ? effectiveCycle : "yearly",
       status: "pending",
     });
 
@@ -125,43 +157,65 @@ class PaymentService {
   verifyRedirect = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const mode = (process.env.KASHIER_MODE || "test").replace(/['"\r\n\s]/g, "").toLowerCase();
     const userId = (req as any).user._id;
-    const { merchantOrderId, paymentStatus, transactionId } = req.body || {};
+    const { merchantOrderId, paymentStatus, transactionId, signature, rawQuery } = req.body || {};
 
     console.log(
-      `[Kashier verifyRedirect] mode=${mode} userId=${userId} orderId=${merchantOrderId} status=${paymentStatus} tx=${transactionId}`
+      `[Kashier verifyRedirect] mode=${mode} userId=${userId} orderId=${merchantOrderId} status=${paymentStatus} tx=${transactionId} hasSig=${Boolean(signature)}`
     );
 
-    if (mode === "live") {
-      throw new BadRequestException(
-        "Direct redirect verification is disabled in live mode. Subscription activates via signed Kashier webhook."
+    // The browser can send anything, so the redirect must be proven authentic by Kashier's
+    // HMAC signature (keyed with the Payment API Key) — in BOTH test and live mode.
+    // Escape hatch for troubleshooting in TEST mode only: KASHIER_ALLOW_UNSIGNED_REDIRECT=true
+    const allowUnsigned =
+      mode !== "live" &&
+      String(process.env.KASHIER_ALLOW_UNSIGNED_REDIRECT || "").toLowerCase() === "true";
+
+    if (signature) {
+      if (!verifyKashierRedirectSignature(rawQuery || {}, String(signature))) {
+        console.error("[Kashier verifyRedirect] Redirect signature mismatch — rejecting");
+        throw new BadRequestException("Invalid Kashier redirect signature");
+      }
+    } else if (!allowUnsigned) {
+      console.warn(
+        "[Kashier verifyRedirect] No signature on redirect — waiting for the signed webhook instead"
       );
+      res.status(200).json({
+        message: "Redirect has no Kashier signature; waiting for signed webhook confirmation",
+        status: "pending",
+      });
+      return;
     }
 
-    if (!merchantOrderId) {
+    // When the redirect is signed, trust ONLY the signed values — never separate client-supplied
+    // fields (otherwise a valid signature from one payment could be replayed against another order).
+    const signedQuery = signature ? (rawQuery as Record<string, any>) : null;
+    const effOrderId = signedQuery ? signedQuery.merchantOrderId : merchantOrderId;
+    const effStatus = signedQuery ? signedQuery.paymentStatus : paymentStatus;
+    const effTransactionId = signedQuery ? signedQuery.transactionId : transactionId;
+    const effAmount = signedQuery ? signedQuery.amount : undefined;
+
+    if (!effOrderId) {
       throw new BadRequestException("merchantOrderId is required");
     }
 
-    let order = merchantOrderId
-      ? await orderModel.findOne({ kashierOrderId: merchantOrderId, userId })
-      : null;
-
-    if (!order) {
-      order = await orderModel
-        .findOne({ userId, status: "pending" })
-        .sort({ createdAt: -1 });
-    }
-
+    const order = await orderModel.findOne({ kashierOrderId: String(effOrderId), userId });
     if (!order) {
       throw new BadRequestException("Order not found for this user");
     }
 
-    const statusUpper = String(paymentStatus || "").toUpperCase();
-    const isSuccess =
-      statusUpper === "SUCCESS" ||
-      statusUpper === "CAPTURED" ||
-      statusUpper === "PAID" ||
-      statusUpper === "APPROVED" ||
-      statusUpper === "COMPLETED";
+    if (
+      effAmount !== undefined &&
+      effAmount !== null &&
+      Math.abs(Number(effAmount) - Number(order.amount)) > 0.01
+    ) {
+      console.error(
+        `[Kashier verifyRedirect] Amount mismatch for ${order.kashierOrderId}: signed=${effAmount} order=${order.amount}`
+      );
+      throw new BadRequestException("Payment amount does not match the order");
+    }
+
+    const statusUpper = String(effStatus || "").toUpperCase();
+    const isSuccess = SUCCESS_STATUSES.includes(statusUpper);
 
     if (!isSuccess) {
       res.status(200).json({
@@ -171,18 +225,32 @@ class PaymentService {
       return;
     }
 
-    const wasAlreadyPaid = order.status === "paid";
-    if (!wasAlreadyPaid) {
-      order.status = "paid";
-      if (transactionId) order.transactionId = String(transactionId);
-      order.paidAt = new Date();
-      await order.save();
-    }
-
     const subscriptionPackage = await subscriptionPackageModel
       .findById(order.packageId)
       .lean();
-    const durationDays = subscriptionPackage?.durationDays || 30;
+
+    const wasAlreadyPaid = order.status === "paid";
+    if (wasAlreadyPaid) {
+      // Already activated (by webhook or an earlier redirect) — don't extend/reset the end date again
+      const existingUser = await userModel
+        .findById(userId)
+        .select("planStatus subscriptionEndDate")
+        .lean();
+      res.status(200).json({
+        message: "Subscription already active",
+        planStatus: existingUser?.planStatus || "active",
+        subscriptionEndDate: existingUser?.subscriptionEndDate,
+        packageName: subscriptionPackage?.name,
+      });
+      return;
+    }
+
+    order.status = "paid";
+    if (effTransactionId) order.transactionId = String(effTransactionId);
+    order.paidAt = new Date();
+    await order.save();
+
+    const durationDays = computeAccessDays(order, subscriptionPackage, 30);
     const subscriptionEndDate = new Date();
     subscriptionEndDate.setDate(subscriptionEndDate.getDate() + durationDays);
 
@@ -198,7 +266,7 @@ class PaymentService {
       { new: true }
     );
 
-    if (!wasAlreadyPaid && updatedUser?.email) {
+    if (updatedUser?.email) {
       emailEmitter.emit("sendInvoiceEmail", {
         customerName:
           [updatedUser.firstName, updatedUser.lastName].filter(Boolean).join(" ") ||
@@ -236,16 +304,21 @@ class PaymentService {
    */
   handleWebhook = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const secretKey = process.env.KASHIER_SECRET_KEY;
+      const hasSigningKey =
+        Boolean((process.env.KASHIER_API_KEY || "").trim()) ||
+        Boolean((process.env.KASHIER_SECRET_KEY || "").trim());
 
-      if (!secretKey) {
-        console.error("[Kashier Webhook] KASHIER_SECRET_KEY is not configured");
+      if (!hasSigningKey) {
+        console.error("[Kashier Webhook] Neither KASHIER_API_KEY nor KASHIER_SECRET_KEY is configured");
         res.status(500).json({ message: "Payment webhook not configured" });
         return;
       }
 
       // 1. Verify HMAC signature using Kashier's signatureKeys-based algorithm
       // Kashier sends the signature in the x-kashier-signature header
+      console.log(
+        `[Kashier Webhook] received — hasHeaderSig=${Boolean(req.headers["x-kashier-signature"])} orderId=${req.body?.data?.merchantOrderId ?? req.body?.merchantOrderId}`
+      );
       const receivedSignature =
         (req.headers["x-kashier-signature"] as string) ||
         (req.query.signature as string) ||
@@ -309,12 +382,30 @@ class PaymentService {
       // 5. Determine payment status (case-insensitive)
       const orderStatusUpper = String(resolvedOrderStatus || "").toUpperCase();
       const paymentStatusUpper = String(resolvedPaymentStatus || "").toUpperCase();
-      const successStatuses = ["SUCCESS", "CAPTURED", "PAID", "COMPLETED", "APPROVED"];
       const isSuccess =
-        successStatuses.includes(orderStatusUpper) ||
-        successStatuses.includes(paymentStatusUpper);
+        SUCCESS_STATUSES.includes(orderStatusUpper) ||
+        SUCCESS_STATUSES.includes(paymentStatusUpper);
+      const isFailure =
+        FAILURE_STATUSES.includes(orderStatusUpper) ||
+        FAILURE_STATUSES.includes(paymentStatusUpper);
 
       if (isSuccess) {
+        // Safety: the paid amount must match what we asked for (when Kashier reports it)
+        const reportedAmount = webhookData.amount;
+        if (
+          reportedAmount !== undefined &&
+          reportedAmount !== null &&
+          reportedAmount !== "" &&
+          Number.isFinite(Number(reportedAmount)) &&
+          Math.abs(Number(reportedAmount) - Number(order.amount)) > 0.01
+        ) {
+          console.error(
+            `[Kashier Webhook] Amount mismatch for ${merchantOrderId}: reported=${reportedAmount} order=${order.amount} — NOT activating`
+          );
+          res.status(200).json({ message: "Webhook received" });
+          return;
+        }
+
         // Update order to paid
         order.status = "paid";
         order.transactionId = transactionId || undefined;
@@ -333,7 +424,7 @@ class PaymentService {
           .findById(order.packageId)
           .lean();
 
-        const durationDays = subscriptionPackage?.durationDays || 365;
+        const durationDays = computeAccessDays(order, subscriptionPackage, 365);
 
         // 7. Calculate subscription end date
         const subscriptionEndDate = new Date();
@@ -387,15 +478,20 @@ class PaymentService {
         console.log(
           `[Kashier Webhook] ✅ Payment SUCCESS — Order: ${merchantOrderId}, User: ${order.userId}, Package: ${order.packageId}, Expires: ${subscriptionEndDate.toISOString()}`
         );
-      } else {
-        // Payment failed
+      } else if (isFailure) {
+        // Payment explicitly failed
         order.status = "failed";
         order.transactionId = transactionId || undefined;
         order.paymentMethod = paymentMethod || undefined;
         await order.save();
 
         console.log(
-          `[Kashier Webhook] ❌ Payment FAILED — Order: ${merchantOrderId}, Status: ${orderStatus || paymentStatus}`
+          `[Kashier Webhook] ❌ Payment FAILED — Order: ${merchantOrderId}, Status: ${resolvedOrderStatus || resolvedPaymentStatus}`
+        );
+      } else {
+        // Unknown / in-progress status (e.g. PENDING) — keep the order pending, a later webhook will settle it
+        console.log(
+          `[Kashier Webhook] ℹ️ Non-final status for ${merchantOrderId}: ${resolvedOrderStatus || resolvedPaymentStatus} — order left pending`
         );
       }
 

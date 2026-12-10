@@ -1,5 +1,20 @@
 import crypto from "crypto";
 
+const cleanEnv = (value: string | undefined): string =>
+  (value || "").replace(/[\r\n\s"']/g, "");
+
+/** Constant-time hex comparison (safe against length mismatch / malformed input). */
+export function safeHexEqual(a: string, b: string): boolean {
+  try {
+    const bufA = Buffer.from(String(a).toLowerCase(), "hex");
+    const bufB = Buffer.from(String(b).toLowerCase(), "hex");
+    if (bufA.length === 0 || bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+  } catch {
+    return false;
+  }
+}
+
 export const generateKashierHash = (
   data: {
     merchantId: string;
@@ -16,74 +31,122 @@ export const generateKashierHash = (
     .digest("hex");
 };
 
+/**
+ * Verifies the `signature` query parameter Kashier appends when it redirects
+ * the customer's browser back to `merchantRedirect`.
+ *
+ * The signature is an HMAC-SHA256 (hex) of the redirect query string, keyed with
+ * the Payment API Key. `signature` and `mode` are excluded. Two documented
+ * constructions exist, so both are tried (an attacker cannot forge either one
+ * without the key):
+ *   1. every received parameter, in received order, as `k=v` joined by `&`
+ *   2. the fixed field list (paymentStatus, cardDataToken, maskedCard,
+ *      merchantOrderId, orderId, cardBrand, orderReference, transactionId,
+ *      amount, currency) with the literal `null` for missing values
+ */
+export function verifyKashierRedirectSignature(
+  query: Record<string, unknown>,
+  signature: string
+): boolean {
+  const apiKey = cleanEnv(process.env.KASHIER_API_KEY);
+  if (!apiKey || !signature || !query || typeof query !== "object") return false;
+
+  const candidates: string[] = [];
+
+  // 1. Received order, all params except signature & mode
+  const received: string[] = [];
+  for (const [key, value] of Object.entries(query)) {
+    if (key === "signature" || key === "mode") continue;
+    if (value === undefined || value === null) continue;
+    received.push(`${key}=${value}`);
+  }
+  candidates.push(received.join("&"));
+
+  // 2. Fixed field list with "null" for missing values
+  const fixedFields = [
+    "paymentStatus",
+    "cardDataToken",
+    "maskedCard",
+    "merchantOrderId",
+    "orderId",
+    "cardBrand",
+    "orderReference",
+    "transactionId",
+    "amount",
+    "currency",
+  ];
+  candidates.push(
+    fixedFields
+      .map((f) => {
+        const v = query[f];
+        return `${f}=${v === undefined || v === null || v === "" ? "null" : v}`;
+      })
+      .join("&")
+  );
+
+  return candidates.some((str) => {
+    const expected = crypto.createHmac("sha256", apiKey).update(str).digest("hex");
+    return safeHexEqual(expected, signature);
+  });
+}
+
 export function verifyKashierWebhook(payload: any, signature: string): boolean {
   try {
-    // سحب المفاتيح اللي عندك وتنظيفها
-    const key1 = (process.env.KASHIER_SECRET_KEY || "").replace(/[\r\n\s"']/g, "");
-    const key2 = (process.env.KASHIER_API_KEY || "").replace(/[\r\n\s"']/g, "");
+    const key1 = cleanEnv(process.env.KASHIER_SECRET_KEY);
+    const key2 = cleanEnv(process.env.KASHIER_API_KEY);
 
     if (!signature) return false;
 
     const data = payload?.data;
     if (!data || !Array.isArray(data.signatureKeys)) return false;
 
-    // 1. الداتا العادية (بدون تحويل)
-    const queryUnencoded = data.signatureKeys
-      .map((k: string) => `${k}=${data[k]}`)
-      .join("&");
+    const orderings: string[][] = [
+      data.signatureKeys as string[],
+      [...(data.signatureKeys as string[])].sort(),
+    ];
 
-    // 2. الداتا متحولة URL Encoded (عشان التواريخ اللي فيها T و Z)
-    const queryEncoded = data.signatureKeys
-      .map((k: string) => `${k}=${encodeURIComponent(String(data[k]))}`)
-      .join("&");
+    const stringsToTest: string[] = [];
+    for (const keys of orderings) {
+      const unencoded = keys.map((k) => `${k}=${data[k]}`).join("&");
+      const encoded = keys
+        .map((k) => `${k}=${encodeURIComponent(String(data[k]))}`)
+        .join("&");
+      const valuesOnly = keys.map((k) => String(data[k] ?? "")).join("");
+      stringsToTest.push(unencoded, encoded, `?${unencoded}`, `?${encoded}`, valuesOnly);
+    }
 
     const webhookUrls = [
       process.env.KASHIER_WEBHOOK_URL,
       "https://api.yourbrandformulator.com/api/webhooks/kashier",
       "https://api.yourbrandformulator.com/api/payments/webhook",
     ].filter(Boolean) as string[];
-
-    // تجميع كل الاحتمالات الممكنة للرابط
-    const stringsToTest: string[] = [
-      `?${queryUnencoded}`,
-      `?${queryEncoded}`,
-      queryUnencoded,
-      queryEncoded,
-    ];
+    const baseQuery = orderings[0]!.map((k) => `${k}=${data[k]}`).join("&");
     for (const url of webhookUrls) {
-      stringsToTest.push(`${url}?${queryUnencoded}`, `${url}?${queryEncoded}`);
+      stringsToTest.push(`${url}?${baseQuery}`);
     }
 
-    // تجميع كل الاحتمالات الممكنة للمفاتيح اللي في ملف env
-    const keysToTest: string[] = [key1, key2];
+    const keysToTest: string[] = [key2, key1];
     if (key1.includes("$")) {
       const parts = key1.split("$");
       if (parts[0]) keysToTest.push(parts[0]);
       if (parts[1]) keysToTest.push(parts[1]);
     }
 
-    console.log("--- 🚀 KASHIER ULTIMATE MATRIX VERIFICATION ---");
-
     for (const key of keysToTest) {
       if (!key) continue;
-
       for (const str of stringsToTest) {
         const hash = crypto.createHmac("sha256", key).update(str).digest("hex");
-
-        if (hash.toLowerCase() === signature.toLowerCase()) {
-          console.log(`✅ MATCH FOUND!`);
-          console.log(`🔑 Key Used length: ${key.length}`);
-          console.log(`🔗 String Used: ${str}`);
-          return true; // نجاح الريكويست!
+        if (safeHexEqual(hash, signature)) {
+          return true;
         }
       }
     }
 
-    console.log("❌ All combinations failed.");
-    console.log("⚠️ المشكلة الآن 100% إنك لا تستخدم الـ Webhook Secret الصحيح.");
-    console.log(">> ادخل لوحة Kashier -> Webhooks -> انسخ المفتاح الخاص بالـ Webhook وضفه في ملف .env!");
+    console.error(
+      "[Kashier Webhook] Signature did not match any known construction. " +
+        "Check that KASHIER_API_KEY in .env is the Payment API Key of the SAME mode (test/live) that sent this webhook."
+    );
     return false;
-
   } catch (error) {
     console.error("[Kashier] Error verifying webhook signature:", error);
     return false;

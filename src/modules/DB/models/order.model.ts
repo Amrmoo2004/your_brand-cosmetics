@@ -7,6 +7,7 @@ export interface IOrder extends Document {
   transactionId?: string;
   amount: number;
   currency: string;
+  billingCycle?: "monthly" | "yearly";
   status: "pending" | "paid" | "failed" | "refunded";
   paymentMethod?: string;
   cardToken?: string;
@@ -44,6 +45,10 @@ const orderSchema = new Schema<IOrder>(
       type: String,
       required: true,
       default: "EGP",
+    },
+    billingCycle: {
+      type: String,
+      enum: ["monthly", "yearly"],
     },
     status: {
       type: String,

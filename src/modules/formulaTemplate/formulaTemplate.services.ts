@@ -100,12 +100,10 @@ class FormulaTemplateService {
         .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId usageGuidelines")
         .lean();
     } else {
-      // Lightweight summary: drops heavy nested ingredient populates (~25 KB vs ~15 MB)
+      // Lightweight summary: excludes only the massive nested ingredients/categories arrays (~40 KB vs ~15 MB)
       templates = await formulaTemplateModel
         .find(filter)
-        .select(
-          "templateName category formulaType packageId description activeStatus isFreeTrial createdAt updatedAt phases.phaseName phases._id"
-        )
+        .select("-phases.ingredients -phases.allowedCategories -compatibilityRules")
         .populate("packageId", "name")
         .sort({ createdAt: -1 })
         .lean();
