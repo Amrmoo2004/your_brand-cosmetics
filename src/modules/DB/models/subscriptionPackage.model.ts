@@ -4,6 +4,8 @@ export interface ISubscriptionPackage extends Document {
   name: string;
   description: string;
   price: number;
+  allowMonthly: boolean;
+  allowYearly: boolean;
   annualDiscountPercent: number;
   currency: string;
   durationDays: number;
@@ -28,6 +30,14 @@ const subscriptionPackageSchema = new Schema<ISubscriptionPackage>(
       type: Number,
       required: true,
       min: 0,
+    },
+    allowMonthly: {
+      type: Boolean,
+      default: true,
+    },
+    allowYearly: {
+      type: Boolean,
+      default: true,
     },
     annualDiscountPercent: {
       type: Number,

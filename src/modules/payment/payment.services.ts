@@ -60,11 +60,19 @@ class PaymentService {
       throw new BadRequestException("Payment gateway is not configured properly");
     }
 
+    const allowMonthly = (subscriptionPackage as any).allowMonthly !== false;
+    const allowYearly = (subscriptionPackage as any).allowYearly !== false;
+    const effectiveCycle = !allowMonthly
+      ? "yearly"
+      : !allowYearly
+      ? "monthly"
+      : billingCycle;
     const discount = (subscriptionPackage as any).annualDiscountPercent ?? 20;
-    const finalPrice =
-      billingCycle === "yearly"
-        ? Number((subscriptionPackage.price * 12 * (1 - discount / 100)).toFixed(2))
-        : subscriptionPackage.price;
+    const finalPrice = !allowMonthly
+      ? subscriptionPackage.price
+      : effectiveCycle === "yearly"
+      ? Number((subscriptionPackage.price * 12 * (1 - discount / 100)).toFixed(2))
+      : subscriptionPackage.price;
 
     const amount = finalPrice.toFixed(2);
     const currency = subscriptionPackage.currency || "EGP";
