@@ -7,6 +7,7 @@ COPY package.json package-lock.json tsconfig.json ./
 RUN npm ci && npm install --no-save typescript
 
 COPY src ./src
+COPY data ./data
 COPY swagger.json ./swagger.json
 
 RUN npx tsc
@@ -23,6 +24,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=builder --chown=node:node /app/dist ./dist
+COPY --from=builder --chown=node:node /app/data ./data
 COPY --from=builder --chown=node:node /app/swagger.json ./swagger.json
 
 USER node

@@ -39,6 +39,7 @@ export interface ITemplateIngredient {
   minPercentage?: number;
   maxPercentage?: number;
   isRequired?: boolean;
+  isQsBase?: boolean;
 }
 
 export interface ITemplatePhase {
@@ -165,6 +166,10 @@ const templateIngredientSchema = new Schema<ITemplateIngredient>(
       max: 100,
     },
     isRequired: {
+      type: Boolean,
+      default: false,
+    },
+    isQsBase: {
       type: Boolean,
       default: false,
     },

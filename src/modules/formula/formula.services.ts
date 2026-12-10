@@ -24,8 +24,8 @@ class FormulaService {
     const hasIngredients = phases.some((p) => p.ingredients && p.ingredients.length > 0);
 
     if (hasIngredients) {
-      // 1. Auto-balance Q.S. (Quantum Satis) for primary solvent
-      const qsResult = await balanceFormulaQS(phases as any);
+      // 1. Auto-balance Q.S. (Quantum Satis) for primary solvent or lipid base
+      const qsResult = await balanceFormulaQS(phases as any, data.templateId?.toString());
       phases = qsResult.phases as any;
 
       // 2. Strict Formula Validation
@@ -232,8 +232,8 @@ class FormulaService {
       );
 
       if (hasIngredients) {
-        // 1. Auto-balance Q.S. (Quantum Satis) for primary solvent
-        const qsResult = await balanceFormulaQS(phases as any);
+        // 1. Auto-balance Q.S. (Quantum Satis) for primary solvent or lipid base
+        const qsResult = await balanceFormulaQS(phases as any, existing.templateId?.toString());
         phases = qsResult.phases as any;
 
         // 2. Strict Formula Validation

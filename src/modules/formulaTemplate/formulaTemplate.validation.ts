@@ -19,6 +19,7 @@ const templateIngredientSchema = z.object({
   minPercentage: z.number().min(0).max(100).optional(),
   maxPercentage: z.number().min(0).max(100).optional(),
   isRequired: z.boolean().optional().default(false),
+  isQsBase: z.boolean().optional().default(false),
 }).refine(
   (d) =>
     d.minPercentage === undefined ||

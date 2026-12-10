@@ -1,4 +1,5 @@
 import { ingredientModel } from "../modules/DB/models/ingredient.model.js";
+import { formulaTemplateModel } from "../modules/DB/models/formulaTemplate.model.js";
 
 export interface PhaseIngredientInput {
   ingredientId: any;
@@ -25,7 +26,8 @@ export interface QSBalanceResult {
  * so that the total formula percentage equals exactly 100% (Quantum Satis - Q.S.).
  */
 export const balanceFormulaQS = async (
-  phases: PhaseInput[]
+  phases: PhaseInput[],
+  templateId?: string
 ): Promise<QSBalanceResult> => {
   if (!phases || phases.length === 0) {
     return { phases: [], balanced: false, totalPercentage: 0 };
@@ -50,12 +52,65 @@ export const balanceFormulaQS = async (
   }
 
   // Find candidate Q.S. ingredient:
+  // Priority 0: Explicit isQsBase ingredient defined on the FormulaTemplate (Water or Lipid Base)
   // Priority 1: INCI or Commercial Name containing 'aqua', 'water', 'eau', 'deionized'
-  // Priority 2: Primary function containing 'solvent'
-  // Priority 3: First ingredient in a phase whose name contains 'water' or 'aqueous'
+  // Priority 2: Phase name containing 'lipid base'
+  // Priority 3: Primary function containing 'solvent'
+  // Priority 4: First ingredient in a phase whose name contains 'water' or 'aqueous'
   let qsCandidate: { phaseIndex: number; ingIndex: number; name: string } | null = null;
 
-  for (let pIdx = 0; pIdx < phases.length; pIdx++) {
+  if (templateId) {
+    const template = await formulaTemplateModel.findById(templateId).lean();
+    if (template?.phases) {
+      const qsIngredientIds = new Set<string>();
+      for (const tp of template.phases) {
+        for (const ti of tp.ingredients || []) {
+          if (ti.isQsBase && ti.ingredientId) {
+            qsIngredientIds.add(ti.ingredientId.toString());
+          }
+        }
+      }
+      if (qsIngredientIds.size > 0) {
+        for (let pIdx = 0; pIdx < phases.length && !qsCandidate; pIdx++) {
+          const phase = phases[pIdx];
+          if (!phase?.ingredients) continue;
+          for (let iIdx = 0; iIdx < phase.ingredients.length; iIdx++) {
+            const ing = phase.ingredients[iIdx];
+            if (ing && qsIngredientIds.has(ing.ingredientId?.toString())) {
+              const doc = ingredientMap.get(ing.ingredientId?.toString());
+              qsCandidate = {
+                phaseIndex: pIdx,
+                ingIndex: iIdx,
+                name: doc?.commercialName || "Q.S. Base",
+              };
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (!qsCandidate) {
+    for (let pIdx = 0; pIdx < phases.length && !qsCandidate; pIdx++) {
+      const phase = phases[pIdx];
+      if (!phase || !phase.ingredients || phase.ingredients.length === 0) continue;
+      const pName = (phase.phaseName || "").toLowerCase();
+      if (pName.includes("lipid base")) {
+        const firstIng = phase.ingredients[0];
+        if (firstIng) {
+          const doc = ingredientMap.get(firstIng.ingredientId?.toString());
+          qsCandidate = {
+            phaseIndex: pIdx,
+            ingIndex: 0,
+            name: doc?.commercialName || "Lipid Base",
+          };
+        }
+      }
+    }
+  }
+
+  for (let pIdx = 0; pIdx < phases.length && !qsCandidate; pIdx++) {
     const phase = phases[pIdx];
     if (!phase || !phase.ingredients) continue;
 
