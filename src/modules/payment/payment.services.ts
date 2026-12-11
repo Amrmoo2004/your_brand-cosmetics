@@ -130,15 +130,10 @@ class PaymentService {
       status: "pending",
     });
 
-    // 7. Build Kashier checkout URL (always use payments.kashier.io so users never hit the legacy checkout.kashier.io UI)
+    // 7. Build Kashier checkout URL (always use payments.kashier.io; webhook URL is configured in Kashier dashboard)
     const baseUrl = "https://payments.kashier.io";
 
-    const webhookUrl = (
-      process.env.KASHIER_WEBHOOK_URL ||
-      "https://api.yourbrandformulator.com/api/webhooks/kashier"
-    ).trim();
-
-    const checkoutUrl = `${baseUrl}/?merchantId=${merchantId}&orderId=${kashierOrderId}&amount=${amount}&currency=${currency}&hash=${hash}&merchantRedirect=${encodeURIComponent(redirectUrl)}&serverWebhook=${encodeURIComponent(webhookUrl)}&allowedMethods=card,wallet&mode=${mode}&display=en`;
+    const checkoutUrl = `${baseUrl}/?merchantId=${merchantId}&orderId=${kashierOrderId}&amount=${amount}&currency=${currency}&hash=${hash}&merchantRedirect=${encodeURIComponent(redirectUrl)}&allowedMethods=card,wallet&mode=${mode}&display=en`;
 
     res.status(200).json({
       message: "Checkout session created successfully",
