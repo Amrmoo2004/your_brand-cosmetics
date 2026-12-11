@@ -3,6 +3,7 @@ import { ingredientModel } from "../DB/models/ingredient.model.js";
 import { ingredientCategoryModel } from "../DB/models/ingredientCategory.model.js";
 import { BadRequestException } from "../../utilites/response/response.js";
 import { stripUndefined } from "../../utilites/helpers/stripUndefined.js";
+import { memoryCache } from "../../utilites/cache/memoryCache.js";
 import * as validation from "./ingredient.validation.js";
 
 class IngredientService {
@@ -40,6 +41,7 @@ class IngredientService {
     const ingredient = await ingredientModel.create(
       stripUndefined({ ...data, internalCode, createdBy: userId }) as any
     );
+    memoryCache.invalidatePrefix("ingredients:");
 
     res.status(201).json({
       message: "Ingredient created successfully",
@@ -47,18 +49,61 @@ class IngredientService {
     });
   };
 
+  private getCachedStats = async () => {
+    const cached = memoryCache.get<{
+      total: number;
+      active: number;
+      natural: number;
+      recentlyAdded: number;
+    }>("ingredients:stats");
+    if (cached) return cached;
+
+    const [total, active, natural, recentlyAdded] = await Promise.all([
+      ingredientModel.countDocuments(),
+      ingredientModel.countDocuments({
+        primaryFunction: { $regex: /active/i },
+      }),
+      ingredientModel.countDocuments({ originSource: "Natural Origin" }),
+      ingredientModel.countDocuments({
+        createdAt: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+      }),
+    ]);
+
+    const stats = { total, active, natural, recentlyAdded };
+    memoryCache.set("ingredients:stats", stats, 5 * 60 * 1000);
+    return stats;
+  };
+
   getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const query = validation.ingredientQuerySchema.parse(req.query);
-    const filter: any = {};
-
-    // Text search
-    if (query.q) {
-      filter.$text = { $search: query.q };
+    const cacheKey = `ingredients:list:${JSON.stringify(query)}`;
+    const cached = memoryCache.get<any>(cacheKey);
+    if (cached) {
+      res.status(200).json(cached);
+      return;
     }
 
-    // Category filter
+    const filter: any = {};
+
+    // Search (regex substring match on commercialName, inciName, primaryFunction)
+    if (query.q && query.q.trim()) {
+      const escaped = query.q.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const rx = new RegExp(escaped, "i");
+      filter.$or = [
+        { commercialName: rx },
+        { inciName: rx },
+        { primaryFunction: rx },
+      ];
+    }
+
+    // Category filter (supports ObjectId or keyword like "active", "preservative")
     if (query.category) {
-      filter.categoryId = query.category;
+      if (/^[a-fA-F0-9]{24}$/.test(query.category)) {
+        filter.categoryId = query.category;
+      } else {
+        const escapedCat = query.category.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        filter.primaryFunction = new RegExp(escapedCat, "i");
+      }
     }
 
     // Origin source filter
@@ -78,25 +123,31 @@ class IngredientService {
 
     const skip = (query.page - 1) * query.limit;
 
-    const [ingredients, total] = await Promise.all([
+    const [ingredients, total, stats] = await Promise.all([
       ingredientModel
         .find(filter)
+        .select("commercialName inciName categoryId primaryFunction originSource compatibilityScore certifications createdAt")
         .populate("categoryId", "name code iconEnum")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(query.limit)
         .lean(),
       ingredientModel.countDocuments(filter),
+      this.getCachedStats(),
     ]);
 
-    res.status(200).json({
+    const payload = {
       message: "Ingredients retrieved successfully",
       count: ingredients.length,
       total,
       page: query.page,
-      totalPages: Math.ceil(total / query.limit),
+      totalPages: Math.max(1, Math.ceil(total / query.limit)),
+      stats,
       ingredients,
-    });
+    };
+
+    memoryCache.set(cacheKey, payload, 5 * 60 * 1000);
+    res.status(200).json(payload);
   };
 
   getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -136,6 +187,7 @@ class IngredientService {
     if (!ingredient) {
       throw new BadRequestException("Ingredient not found");
     }
+    memoryCache.invalidatePrefix("ingredients:");
 
     res.status(200).json({
       message: "Ingredient updated successfully",
@@ -150,6 +202,7 @@ class IngredientService {
     if (!ingredient) {
       throw new BadRequestException("Ingredient not found");
     }
+    memoryCache.invalidatePrefix("ingredients:");
 
     res.status(200).json({
       message: "Ingredient deleted successfully",
@@ -157,18 +210,11 @@ class IngredientService {
   };
 
   getStats = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const [total, active, natural, recentlyAdded] = await Promise.all([
-      ingredientModel.countDocuments(),
-      ingredientModel.countDocuments({ "usageGuidelines.minPercentage": { $gt: 0 } }),
-      ingredientModel.countDocuments({ originSource: "Natural Origin" }),
-      ingredientModel.countDocuments({
-        createdAt: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
-      }),
-    ]);
+    const stats = await this.getCachedStats();
 
     res.status(200).json({
       message: "Ingredient stats retrieved successfully",
-      stats: { total, active, natural, recentlyAdded },
+      stats,
     });
   };
 }
