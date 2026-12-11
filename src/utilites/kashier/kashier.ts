@@ -49,20 +49,24 @@ export function verifyKashierRedirectSignature(
   signature: string
 ): boolean {
   const apiKey = cleanEnv(process.env.KASHIER_API_KEY);
-  if (!apiKey || !signature || !query || typeof query !== "object") return false;
+  const secretKey = cleanEnv(process.env.KASHIER_SECRET_KEY);
+  const keys = [apiKey, secretKey].filter(Boolean);
+  if (keys.length === 0 || !signature || !query || typeof query !== "object") return false;
 
   const candidates: string[] = [];
 
-  // 1. Received order, all params except signature & mode
+  // 1. Received order, all params except signature & mode (unencoded and URL-encoded)
   const received: string[] = [];
+  const receivedEncoded: string[] = [];
   for (const [key, value] of Object.entries(query)) {
     if (key === "signature" || key === "mode") continue;
     if (value === undefined || value === null) continue;
     received.push(`${key}=${value}`);
+    receivedEncoded.push(`${key}=${encodeURIComponent(String(value))}`);
   }
-  candidates.push(received.join("&"));
+  candidates.push(received.join("&"), `&${received.join("&")}`, receivedEncoded.join("&"));
 
-  // 2. Fixed field list with "null" for missing values
+  // 2. Fixed field list (key=value joined by "&", and value-only joined by ".")
   const fixedFields = [
     "paymentStatus",
     "cardDataToken",
@@ -81,13 +85,35 @@ export function verifyKashierRedirectSignature(
         const v = query[f];
         return `${f}=${v === undefined || v === null || v === "" ? "null" : v}`;
       })
-      .join("&")
+      .join("&"),
+    fixedFields
+      .map((f) => {
+        const v = query[f];
+        return `${v === undefined || v === null || v === "" ? "null" : v}`;
+      })
+      .join(".")
   );
 
-  return candidates.some((str) => {
-    const expected = crypto.createHmac("sha256", apiKey).update(str).digest("hex");
-    return safeHexEqual(expected, signature);
-  });
+  for (const k of keys) {
+    if (k.includes("$")) {
+      const parts = k.split("$").filter(Boolean);
+      keys.push(...parts);
+    }
+  }
+
+  for (const k of new Set(keys)) {
+    for (const str of candidates) {
+      const expected = crypto.createHmac("sha256", k).update(str).digest("hex");
+      if (safeHexEqual(expected, signature)) {
+        return true;
+      }
+    }
+  }
+
+  console.error(
+    `[Kashier Redirect] Signature mismatch. Query keys received: ${Object.keys(query).join(",")}`
+  );
+  return false;
 }
 
 export function verifyKashierWebhook(payload: any, signature: string): boolean {

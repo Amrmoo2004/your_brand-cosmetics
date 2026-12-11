@@ -130,11 +130,8 @@ class PaymentService {
       status: "pending",
     });
 
-    // 7. Build Kashier checkout URL
-    const baseUrl =
-      mode === "live"
-        ? "https://checkout.kashier.io"
-        : "https://checkout.kashier.io";
+    // 7. Build Kashier checkout URL (always use payments.kashier.io so users never hit the legacy checkout.kashier.io UI)
+    const baseUrl = "https://payments.kashier.io";
 
     const webhookUrl = (
       process.env.KASHIER_WEBHOOK_URL ||
@@ -583,7 +580,7 @@ class PaymentService {
       apiKey
     );
 
-    const chargeUrl = `https://checkout.kashier.io/?merchantId=${merchantId}&orderId=${kashierOrderId}&amount=${amount}&currency=${currency}&hash=${hash}&merchantRedirect=${encodeURIComponent(redirectUrl)}&cardToken=${encodeURIComponent(decryptedToken)}&mode=${process.env.KASHIER_MODE || "test"}&display=en`;
+    const chargeUrl = `https://payments.kashier.io/?merchantId=${merchantId}&orderId=${kashierOrderId}&amount=${amount}&currency=${currency}&hash=${hash}&merchantRedirect=${encodeURIComponent(redirectUrl)}&cardToken=${encodeURIComponent(decryptedToken)}&mode=${process.env.KASHIER_MODE || "test"}&display=en`;
 
     res.status(200).json({
       message: "Renewal checkout created successfully",
