@@ -49,7 +49,43 @@ class IngredientService {
     });
   };
 
-  private getCachedStats = async () => {
+  private getCatalog = async () => {
+    const cached = memoryCache.get<any[]>("ingredients:catalog");
+    if (cached) return cached;
+
+    const [rawIngredients, rawCategories] = await Promise.all([
+      ingredientModel
+        .find({})
+        .select(
+          "commercialName inciName categoryId primaryFunction originSource compatibilityScore certifications createdAt"
+        )
+        .sort({ createdAt: -1 })
+        .lean(),
+      ingredientCategoryModel.find({}).select("name code iconEnum").lean(),
+    ]);
+
+    const categoryMap = new Map<string, any>();
+    for (const cat of rawCategories) {
+      categoryMap.set(String(cat._id), cat);
+    }
+
+    const catalog = rawIngredients.map((ing: any) => {
+      const catIdStr = ing.categoryId ? String(ing.categoryId) : "";
+      const catDoc = catIdStr ? categoryMap.get(catIdStr) || null : null;
+      return {
+        ...ing,
+        categoryId: catDoc || ing.categoryId,
+        _catIdStr: catIdStr,
+        _searchHaystack: `${ing.commercialName || ""} ${ing.inciName || ""} ${ing.primaryFunction || ""} ${catDoc?.name || ""}`.toLowerCase(),
+        _catHaystack: `${ing.primaryFunction || ""} ${catDoc?.name || ""}`.toLowerCase(),
+      };
+    });
+
+    memoryCache.set("ingredients:catalog", catalog, 10 * 60 * 1000);
+    return catalog;
+  };
+
+  private computeStatsFromCatalog = (catalog: any[]) => {
     const cached = memoryCache.get<{
       total: number;
       active: number;
@@ -58,20 +94,32 @@ class IngredientService {
     }>("ingredients:stats");
     if (cached) return cached;
 
-    const [total, active, natural, recentlyAdded] = await Promise.all([
-      ingredientModel.countDocuments(),
-      ingredientModel.countDocuments({
-        primaryFunction: { $regex: /active/i },
-      }),
-      ingredientModel.countDocuments({ originSource: "Natural Origin" }),
-      ingredientModel.countDocuments({
-        createdAt: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
-      }),
-    ]);
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    let active = 0;
+    let natural = 0;
+    let recentlyAdded = 0;
 
-    const stats = { total, active, natural, recentlyAdded };
-    memoryCache.set("ingredients:stats", stats, 5 * 60 * 1000);
+    for (const ing of catalog) {
+      if (ing._catHaystack.includes("active")) active++;
+      if (ing.originSource === "Natural Origin") natural++;
+      if (ing.createdAt && new Date(ing.createdAt).getTime() >= sevenDaysAgo) {
+        recentlyAdded++;
+      }
+    }
+
+    const stats = {
+      total: catalog.length,
+      active,
+      natural,
+      recentlyAdded,
+    };
+    memoryCache.set("ingredients:stats", stats, 10 * 60 * 1000);
     return stats;
+  };
+
+  private getCachedStats = async () => {
+    const catalog = await this.getCatalog();
+    return this.computeStatsFromCatalog(catalog);
   };
 
   getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -83,67 +131,60 @@ class IngredientService {
       return;
     }
 
-    const filter: any = {};
+    const catalog = await this.getCatalog();
+    const stats = this.computeStatsFromCatalog(catalog);
 
-    // Search (regex substring match on commercialName, inciName, primaryFunction)
-    if (query.q && query.q.trim()) {
-      const escaped = query.q.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const rx = new RegExp(escaped, "i");
-      filter.$or = [
-        { commercialName: rx },
-        { inciName: rx },
-        { primaryFunction: rx },
-      ];
-    }
+    const qLower = query.q?.trim().toLowerCase() || "";
+    const catParam = query.category?.trim() || "";
+    const isCatObjectId = /^[a-fA-F0-9]{24}$/.test(catParam);
+    const catLower = catParam.toLowerCase();
 
-    // Category filter (supports ObjectId or keyword like "active", "preservative")
-    if (query.category) {
-      if (/^[a-fA-F0-9]{24}$/.test(query.category)) {
-        filter.categoryId = query.category;
-      } else {
-        const escapedCat = query.category.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        filter.primaryFunction = new RegExp(escapedCat, "i");
+    const filtered = catalog.filter((ing) => {
+      if (qLower && !ing._searchHaystack.includes(qLower)) return false;
+
+      if (catParam) {
+        if (isCatObjectId) {
+          if (ing._catIdStr !== catParam) return false;
+        } else {
+          if (!ing._catHaystack.includes(catLower)) return false;
+        }
       }
-    }
 
-    // Origin source filter
-    if (query.originSource) {
-      filter.originSource = query.originSource;
-    }
+      if (query.originSource && ing.originSource !== query.originSource) {
+        return false;
+      }
 
-    // Compatibility score filter
-    if (query.compatibility != null) {
-      filter.compatibilityScore = { $gte: query.compatibility };
-    }
+      if (
+        query.compatibility != null &&
+        (ing.compatibilityScore ?? 0) < query.compatibility
+      ) {
+        return false;
+      }
 
-    // Certifications filter
-    if (query.certification && query.certification.length > 0) {
-      filter.certifications = { $all: query.certification };
-    }
+      if (query.certification && query.certification.length > 0) {
+        const certs = Array.isArray(ing.certifications) ? ing.certifications : [];
+        if (!query.certification.every((c) => certs.includes(c))) {
+          return false;
+        }
+      }
 
+      return true;
+    });
+
+    const total = filtered.length;
     const skip = (query.page - 1) * query.limit;
-
-    const [ingredients, total, stats] = await Promise.all([
-      ingredientModel
-        .find(filter)
-        .select("commercialName inciName categoryId primaryFunction originSource compatibilityScore certifications createdAt")
-        .populate("categoryId", "name code iconEnum")
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(query.limit)
-        .lean(),
-      ingredientModel.countDocuments(filter),
-      this.getCachedStats(),
-    ]);
+    const pageItems = filtered
+      .slice(skip, skip + query.limit)
+      .map(({ _catIdStr, _searchHaystack, _catHaystack, ...clean }) => clean);
 
     const payload = {
       message: "Ingredients retrieved successfully",
-      count: ingredients.length,
+      count: pageItems.length,
       total,
       page: query.page,
       totalPages: Math.max(1, Math.ceil(total / query.limit)),
       stats,
-      ingredients,
+      ingredients: pageItems,
     };
 
     memoryCache.set(cacheKey, payload, 5 * 60 * 1000);

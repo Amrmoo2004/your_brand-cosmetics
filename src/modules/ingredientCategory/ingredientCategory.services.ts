@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { ingredientCategoryModel } from "../DB/models/ingredientCategory.model.js";
+import { ingredientModel } from "../DB/models/ingredient.model.js";
 import { BadRequestException } from "../../utilites/response/response.js";
 import { stripUndefined } from "../../utilites/helpers/stripUndefined.js";
 import { memoryCache } from "../../utilites/cache/memoryCache.js";
@@ -39,10 +40,20 @@ class IngredientCategoryService {
         filter.activeStatus = true;
       }
 
-      categories = await ingredientCategoryModel
-        .find(filter)
-        .sort({ displayOrder: 1 })
-        .lean();
+      const [rawCats, counts] = await Promise.all([
+        ingredientCategoryModel.find(filter).sort({ displayOrder: 1 }).lean(),
+        ingredientModel.aggregate([
+          { $group: { _id: "$categoryId", count: { $sum: 1 } } },
+        ]),
+      ]);
+      const countMap = new Map<string, number>();
+      for (const row of counts) {
+        if (row._id) countMap.set(String(row._id), row.count);
+      }
+      categories = rawCats.map((c: any) => ({
+        ...c,
+        ingredientCount: countMap.get(String(c._id)) || 0,
+      }));
       memoryCache.set(cacheKey, categories, 5 * 60 * 1000);
     }
 
