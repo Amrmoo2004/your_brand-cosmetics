@@ -20,6 +20,23 @@ class FormulaService {
     const data = validation.createFormulaSchema.parse(req.body);
     const userId = (req as any).user._id;
 
+    // Require an active paid subscription to create/save formulas (admins exempt)
+    if ((req as any).user.role !== "admin") {
+      const { userModel } = await import("../DB/models/user.model.js");
+      const { hasActivePaidSubscription } = await import(
+        "../../middlewares/subscription.middleware.js"
+      );
+      const user = await userModel
+        .findById(userId)
+        .select("planStatus subscriptionEndDate purchasedPackages")
+        .lean();
+      if (!hasActivePaidSubscription(user)) {
+        throw new BadRequestException(
+          "An active subscription package is required to create and save formulas. Please subscribe to unlock full access."
+        );
+      }
+    }
+
     let phases = data.phases;
     const hasIngredients = phases.some((p) => p.ingredients && p.ingredients.length > 0);
 
@@ -102,42 +119,32 @@ class FormulaService {
       throw new BadRequestException("Formula Template not found");
     }
 
-    // Check if user has access to this template's package or an available 1-formula free trial (unless admin)
-    let consumedFreeTrial = false;
+    // Require an active paid subscription covering this template's package (admins exempt)
     if ((req as any).user.role !== "admin") {
       const { userModel } = await import("../DB/models/user.model.js");
       const { hasActivePaidSubscription } = await import(
         "../../middlewares/subscription.middleware.js"
       );
-      const user = await userModel.findById(userId).lean();
+      const user = await userModel
+        .findById(userId)
+        .select("planStatus subscriptionEndDate purchasedPackages")
+        .lean();
       const hasPaid = hasActivePaidSubscription(user);
       const purchasedPackages = user?.purchasedPackages?.map(String) || [];
 
-      if (hasPaid) {
-        if (
-          purchasedPackages.length > 0 &&
-          template.packageId &&
-          !purchasedPackages.includes(String(template.packageId))
-        ) {
-          throw new BadRequestException("You have not purchased access to this template");
-        }
-      } else {
-        const used = Number(user?.freeTrialFormulasUsed || 0);
-        if (used >= 1) {
-          throw new BadRequestException(
-            "You have already used your 1 free trial formula. Please subscribe to create more formulas."
-          );
-        }
-        const { getDesignatedTrialTemplateId } = await import(
-          "../formulaTemplate/formulaTemplate.services.js"
+      if (!hasPaid) {
+        throw new BadRequestException(
+          "Please purchase the subscription package to create and save formulas."
         );
-        const trialId = await getDesignatedTrialTemplateId();
-        if (!trialId || String(template._id) !== trialId) {
-          throw new BadRequestException(
-            "Only the designated trial formula is available during the free trial. Please subscribe for full access."
-          );
-        }
-        consumedFreeTrial = true;
+      }
+
+      if (
+        template.packageId &&
+        !purchasedPackages.includes(String(template.packageId))
+      ) {
+        throw new BadRequestException(
+          "You have not purchased the package containing this template. Please subscribe to unlock it."
+        );
       }
     }
 
@@ -161,20 +168,9 @@ class FormulaService {
       }) as any
     );
 
-    if (consumedFreeTrial) {
-      const { userModel } = await import("../DB/models/user.model.js");
-      const { memoryCache } = await import("../../utilites/cache/memoryCache.js");
-      await userModel.findByIdAndUpdate(userId, {
-        $inc: { freeTrialFormulasUsed: 1 },
-      });
-      memoryCache.delete(`auth:user:${String(userId)}`);
-      memoryCache.delete(`subscription:${String(userId)}`);
-    }
-
     res.status(201).json({
       message: "Formula cloned from template successfully",
       formula,
-      usedFreeTrial: consumedFreeTrial,
     });
   };
 

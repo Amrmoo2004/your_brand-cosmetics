@@ -8,6 +8,7 @@ export interface IUser extends Document {
   email: string;
   password?: string;
   phone?: string;
+  avatarUrl?: string;
   role: "user" | "admin";
   isVerified: boolean;
   otp?: string | undefined;
@@ -63,6 +64,10 @@ const userSchema = new Schema<IUser>(
     },
     phone: {
       type: String,
+    },
+    avatarUrl: {
+      type: String,
+      default: "",
     },
     role: {
       type: String,

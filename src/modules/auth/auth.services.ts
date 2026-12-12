@@ -364,13 +364,23 @@ class AuthService {
 
   updateMe = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const userId = (req as any).user._id;
-    const { firstName, lastName, companyName, country, phone } = req.body || {};
+    const { firstName, lastName, companyName, country, phone, avatarUrl } = req.body || {};
     const update: Record<string, any> = {};
     if (typeof firstName === "string" && firstName.trim()) update.firstName = firstName.trim();
     if (typeof lastName === "string" && lastName.trim()) update.lastName = lastName.trim();
     if (typeof companyName === "string" && companyName.trim()) update.companyName = companyName.trim();
     if (typeof country === "string" && country.trim()) update.country = country.trim();
     if (typeof phone === "string") update.phone = phone.trim();
+    if (typeof avatarUrl === "string") {
+      const trimmed = avatarUrl.trim();
+      if (
+        trimmed === "" ||
+        ((trimmed.startsWith("data:image/") || trimmed.startsWith("https://")) &&
+          trimmed.length <= 450000)
+      ) {
+        update.avatarUrl = trimmed;
+      }
+    }
 
     const user = await userModel
       .findByIdAndUpdate(userId, { $set: update }, { returnDocument: "after" })
