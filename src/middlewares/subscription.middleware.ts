@@ -34,6 +34,20 @@ export const requireActiveSubscription = (
     return next();
   }
 
+  // Explicitly block expired paid subscriptions immediately (no free trial fallback, no data access)
+  const isExpiredPaid =
+    user?.planStatus === "expired" ||
+    Boolean(user?.subscriptionEndDate && new Date() > new Date(user.subscriptionEndDate));
+
+  if (isExpiredPaid) {
+    return next(
+      new ApplicationException(
+        "Your subscription has expired. Please resubscribe to regain access to your formulas and templates.",
+        403
+      )
+    );
+  }
+
   const used = Number(user?.freeTrialFormulasUsed || 0);
   if (used < 1) {
     (req as any).isFreeTrial = true;
@@ -51,15 +65,6 @@ export const requireActiveSubscription = (
   if (isViewingOrEditingExistingFormula) {
     (req as any).isFreeTrial = true;
     return next();
-  }
-
-  if (user?.planStatus === "expired") {
-    return next(
-      new ApplicationException(
-        "Your subscription has expired. Please renew to continue creating formulas.",
-        403
-      )
-    );
   }
 
   return next(

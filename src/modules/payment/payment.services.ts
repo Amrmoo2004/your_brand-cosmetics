@@ -66,15 +66,20 @@ class PaymentService {
       throw new BadRequestException("This subscription package is currently unavailable");
     }
 
-    // 2. Check if user already purchased this package (prevent double purchase)
+    // 2. Check if user already has an ACTIVE (non-expired) purchase of this package
     const user = await userModel.findById(userId);
     if (!user) {
       throw new BadRequestException("User not found");
     }
 
-    const alreadyPurchased = user.purchasedPackages.some(
-      (pkg) => pkg.toString() === packageId
-    );
+    const isExpired =
+      user.planStatus === "expired" ||
+      Boolean(user.subscriptionEndDate && new Date() > new Date(user.subscriptionEndDate));
+    const hasActivePaid = user.planStatus === "active" && !isExpired;
+
+    const alreadyPurchased =
+      hasActivePaid &&
+      user.purchasedPackages.some((pkg) => pkg.toString() === packageId);
     if (alreadyPurchased) {
       throw new BadRequestException("You have already purchased this package");
     }
@@ -651,9 +656,24 @@ class PaymentService {
     const subCacheKey = `subscription:${String(userId)}`;
     const cachedSub = memoryCache.get<any>(subCacheKey);
     if (cachedSub) {
+      const cachedExpired =
+        cachedSub.planStatus === "expired" ||
+        Boolean(
+          cachedSub.subscriptionEndDate &&
+            new Date() > new Date(cachedSub.subscriptionEndDate)
+        );
+      const effectiveCached = cachedExpired
+        ? {
+            ...cachedSub,
+            planStatus: "expired",
+            isExpired: true,
+            freeTrialAvailable: false,
+            daysRemaining: 0,
+          }
+        : cachedSub;
       res.status(200).json({
         message: "Subscription status retrieved successfully",
-        subscription: cachedSub,
+        subscription: effectiveCached,
       });
       return;
     }
@@ -669,9 +689,9 @@ class PaymentService {
     }
 
     const now = new Date();
-    const isExpired = user.subscriptionEndDate
-      ? now > new Date(user.subscriptionEndDate)
-      : false;
+    const isExpired =
+      user.planStatus === "expired" ||
+      Boolean(user.subscriptionEndDate && now > new Date(user.subscriptionEndDate));
 
     const purchasedList = Array.isArray(user.purchasedPackages)
       ? user.purchasedPackages
@@ -680,7 +700,7 @@ class PaymentService {
 
     const hasActivePaid = user.planStatus === "active" && !isExpired;
     const freeTrialFormulasUsed = Number((user as any).freeTrialFormulasUsed || 0);
-    const freeTrialAvailable = !hasActivePaid && freeTrialFormulasUsed < 1;
+    const freeTrialAvailable = !hasActivePaid && !isExpired && freeTrialFormulasUsed < 1;
 
     const subscriptionPayload = {
       activePlan: latestPkg?.name || null,
