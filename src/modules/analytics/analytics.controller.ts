@@ -4,14 +4,20 @@ import { formulaModel } from "../DB/models/formula.model.js";
 import { formulaTemplateModel } from "../DB/models/formulaTemplate.model.js";
 import { ingredientModel } from "../DB/models/ingredient.model.js";
 import { mbrModel } from "../DB/models/mbr.model.js";
+import { memoryCache } from "../../utilites/cache/memoryCache.js";
 
 const router = Router();
 
 router.use(protect, restrictTo("admin"));
 
-// Fast aggregated dashboard summary using countDocuments + limit(5)
+// Fast aggregated dashboard summary using countDocuments + limit(5) + 30s RAM cache
 router.get("/summary", async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const cached = memoryCache.get<any>("analytics:summary");
+    if (cached) {
+      res.status(200).json(cached);
+      return;
+    }
     const [
       formulaCount,
       approvedFormulaCount,
@@ -99,7 +105,7 @@ router.get("/summary", async (req: Request, res: Response, next: NextFunction) =
         ? `${Math.round((approvedFormulaCount / formulaCount) * 100)}%`
         : "0%";
 
-    res.status(200).json({
+    const summaryPayload = {
       counts: {
         formulas: formulaCount + templateCount,
         ingredients: ingredientCount,
@@ -108,7 +114,9 @@ router.get("/summary", async (req: Request, res: Response, next: NextFunction) =
       },
       recentFormulas,
       recentActivity: notifications,
-    });
+    };
+    memoryCache.set("analytics:summary", summaryPayload, 30 * 1000);
+    res.status(200).json(summaryPayload);
   } catch (err) {
     next(err);
   }

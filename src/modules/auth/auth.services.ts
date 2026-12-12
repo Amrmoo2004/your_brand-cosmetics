@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import * as validation from "./auth.validaiton.js";
 import { userModel } from "../DB/models/user.model.js";
 import { tokenBlacklistModel } from "../DB/models/tokenBlacklist.model.js";
+import { memoryCache } from "../../utilites/cache/memoryCache.js";
 import { BadRequestException, ApplicationException } from "../../utilites/response/response.js";
 import { generatehash, comparehash } from "../../utilites/hashing/hash.js";
 import {
@@ -253,6 +254,7 @@ class AuthService {
     const refreshToken = getRefreshTokenFromCookie(req);
 
     if (accessToken) {
+      memoryCache.set(`auth:bl:${accessToken}`, true, 16 * 60 * 1000);
       const exists = await tokenBlacklistModel.findOne({ token: accessToken });
       if (!exists) {
         await tokenBlacklistModel.create({ token: accessToken }).catch(() => {});

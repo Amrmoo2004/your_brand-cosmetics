@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express";
+import mongoose from "mongoose";
 import { formulaTemplateModel } from "../DB/models/formulaTemplate.model.js";
 import { userModel } from "../DB/models/user.model.js";
 import { BadRequestException } from "../../utilites/response/response.js";
@@ -100,26 +101,71 @@ class FormulaTemplateService {
         .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId usageGuidelines")
         .lean();
     } else {
-      // Lightweight summary: computes exact ingredientCount, then strips heavy nested arrays (~40 KB vs ~15 MB)
-      const rawList = await formulaTemplateModel
-        .find(filter)
-        .select("-phases.allowedCategories -compatibilityRules")
-        .populate("packageId", "name")
-        .sort({ createdAt: -1 })
-        .lean();
-
-      templates = rawList.map((tpl: any) => {
-        const phases = Array.isArray(tpl.phases) ? tpl.phases : [];
-        const ingredientCount = phases.reduce(
-          (sum: number, p: any) => sum + (Array.isArray(p?.ingredients) ? p.ingredients.length : 0),
-          0
-        );
-        return {
-          ...tpl,
-          ingredientCount,
-          phases: phases.map(({ ingredients: _omit, ...restPhase }: any) => restPhase),
+      // Cast string ObjectIds for aggregate $match
+      const aggMatch: Record<string, any> = { ...filter };
+      if (aggMatch._id && typeof aggMatch._id === "string") {
+        aggMatch._id = new mongoose.Types.ObjectId(aggMatch._id);
+      }
+      if (aggMatch.packageId?.$in && Array.isArray(aggMatch.packageId.$in)) {
+        aggMatch.packageId = {
+          $in: aggMatch.packageId.$in.map((id: any) =>
+            typeof id === "string" ? new mongoose.Types.ObjectId(id) : id
+          ),
         };
-      });
+      }
+
+      // Lightweight summary: compute ingredientCount inside MongoDB so we transfer ~40 KB instead of ~5 MB
+      templates = await formulaTemplateModel.aggregate([
+        { $match: aggMatch },
+        { $sort: { createdAt: -1 } },
+        {
+          $lookup: {
+            from: "subscriptionpackages",
+            localField: "packageId",
+            foreignField: "_id",
+            pipeline: [{ $project: { name: 1 } }],
+            as: "_pkg",
+          },
+        },
+        {
+          $project: {
+            templateName: 1,
+            category: 1,
+            formulaType: 1,
+            description: 1,
+            methodSteps: 1,
+            activeStatus: 1,
+            isFreeTrial: 1,
+            createdAt: 1,
+            updatedAt: 1,
+            packageId: { $ifNull: [{ $arrayElemAt: ["$_pkg", 0] }, "$packageId"] },
+            ingredientCount: {
+              $sum: {
+                $map: {
+                  input: { $ifNull: ["$phases", []] },
+                  as: "p",
+                  in: { $size: { $ifNull: ["$$p.ingredients", []] } },
+                },
+              },
+            },
+            phases: {
+              $map: {
+                input: { $ifNull: ["$phases", []] },
+                as: "p",
+                in: {
+                  _id: "$$p._id",
+                  phaseId: "$$p.phaseId",
+                  phaseName: "$$p.phaseName",
+                  minPercentage: "$$p.minPercentage",
+                  maxPercentage: "$$p.maxPercentage",
+                  minItems: "$$p.minItems",
+                  maxItems: "$$p.maxItems",
+                },
+              },
+            },
+          },
+        },
+      ]);
     }
 
     memoryCache.set(cacheKey, templates, 5 * 60 * 1000);

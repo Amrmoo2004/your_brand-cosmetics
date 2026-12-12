@@ -4,6 +4,7 @@ import { getAccessTokenFromCookie } from "../utilites/token/cookie.js";
 import { tokenBlacklistModel } from "../modules/DB/models/tokenBlacklist.model.js";
 import { ApplicationException } from "../utilites/response/response.js";
 import { userModel } from "../modules/DB/models/user.model.js";
+import { memoryCache } from "../utilites/cache/memoryCache.js";
 
 export const protect = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -13,11 +14,7 @@ export const protect = async (req: Request, res: Response, next: NextFunction) =
       throw new ApplicationException("Not authenticated, please login", 401);
     }
 
-    const blacklisted = await tokenBlacklistModel.findOne({ token });
-    if (blacklisted) {
-      throw new ApplicationException("Session has been logged out", 401);
-    }
-
+    // Verify JWT signature & expiry synchronously BEFORE touching MongoDB
     let decoded: any;
     try {
       decoded = verifyAccessToken(token);
@@ -25,7 +22,38 @@ export const protect = async (req: Request, res: Response, next: NextFunction) =
       throw new ApplicationException("Invalid or expired session, please refresh", 401);
     }
 
-    const currentUser = await userModel.findById(decoded.id);
+    const blCacheKey = `auth:bl:${token}`;
+    const userCacheKey = `auth:user:${decoded.id}`;
+
+    let isBlacklisted = memoryCache.get<boolean>(blCacheKey);
+    let currentUser = memoryCache.get<any>(userCacheKey);
+
+    if (isBlacklisted === undefined || !currentUser) {
+      const [blDoc, userDoc] = await Promise.all([
+        isBlacklisted === undefined
+          ? tokenBlacklistModel.exists({ token })
+          : Promise.resolve(isBlacklisted),
+        !currentUser
+          ? userModel
+              .findById(decoded.id)
+              .select("-password -refreshTokenHash")
+              .lean()
+          : Promise.resolve(currentUser),
+      ]);
+
+      isBlacklisted = Boolean(blDoc);
+      memoryCache.set(blCacheKey, isBlacklisted, 60 * 1000);
+
+      if (userDoc) {
+        currentUser = userDoc;
+        memoryCache.set(userCacheKey, currentUser, 60 * 1000);
+      }
+    }
+
+    if (isBlacklisted) {
+      throw new ApplicationException("Session has been logged out", 401);
+    }
+
     if (!currentUser) {
       throw new ApplicationException("The user belonging to this session no longer exists", 401);
     }
