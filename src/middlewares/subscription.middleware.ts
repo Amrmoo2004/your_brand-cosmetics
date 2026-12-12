@@ -34,15 +34,29 @@ export const requireActiveSubscription = (
     return next();
   }
 
-  // Explicitly block expired paid subscriptions immediately (no free trial fallback, no data access)
+  const baseUrl = String(req.baseUrl || "");
+  const method = String(req.method || "").toUpperCase();
+
+  // Expired paid subscriptions: allow read-only access to the user's own saved formulas (for PDF download),
+  // while blocking creation, editing, deletion, validation, templates, and ingredients.
   const isExpiredPaid =
     user?.planStatus === "expired" ||
     Boolean(user?.subscriptionEndDate && new Date() > new Date(user.subscriptionEndDate));
 
   if (isExpiredPaid) {
+    const isReadingSavedFormulas =
+      baseUrl.includes("/api/formulas") &&
+      method === "GET" &&
+      !req.path.includes("/validate");
+
+    if (isReadingSavedFormulas) {
+      (req as any).isExpiredReadOnly = true;
+      return next();
+    }
+
     return next(
       new ApplicationException(
-        "Your subscription has expired. Please resubscribe to regain access to your formulas and templates.",
+        "Your subscription has expired. You can still download your existing formulas as PDF, or resubscribe to create new formulas.",
         403
       )
     );
@@ -55,8 +69,6 @@ export const requireActiveSubscription = (
   }
 
   // Allow users who used their 1 free formula to still view/edit/validate that formula
-  const baseUrl = String(req.baseUrl || "");
-  const method = String(req.method || "").toUpperCase();
   const isViewingOrEditingExistingFormula =
     baseUrl.includes("/api/formulas") &&
     (method === "GET" || method === "PATCH") &&
