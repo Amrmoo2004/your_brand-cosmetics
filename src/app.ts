@@ -1,4 +1,5 @@
 import express, { Request, Response, NextFunction } from "express";
+import { ZodError } from "zod";
 import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
@@ -186,6 +187,18 @@ export const bootstrap = async (): Promise<express.Application> => {
     });
 
     app.use((error: any, _req: Request, res: Response, _next: NextFunction) => {
+        if (error instanceof ZodError || error?.name === "ZodError") {
+            const issues = Array.isArray(error.issues) ? error.issues : [];
+            const firstMessage = issues[0]?.message || "Validation error";
+            return res.status(400).json({
+                err_message: firstMessage,
+                errors: issues.map((issue: any) => ({
+                    path: issue.path,
+                    message: issue.message,
+                })),
+            });
+        }
+
         const statusCode = error.statusCode || 500;
         const message =
             isProd && statusCode >= 500
