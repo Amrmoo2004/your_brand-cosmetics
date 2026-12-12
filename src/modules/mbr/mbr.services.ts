@@ -161,11 +161,13 @@ class MbrService {
 
   getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const userId = (req as any).user._id;
+    const userRole = (req as any).user.role;
+    const filter = userRole === "admin" ? {} : { createdBy: userId };
 
     const mbrs = await mbrModel
-      .find({ createdBy: userId })
-      .select("mbrCode status revision batchSize totalBatchWeight createdAt updatedAt")
-      .populate("formulaId", "formulaName category")
+      .find(filter)
+      .select("mbrCode status revision batchSize totalBatchWeight productionSteps createdAt updatedAt")
+      .populate("formulaId", "formulaName category formulaType")
       .sort({ updatedAt: -1 })
       .lean();
 
