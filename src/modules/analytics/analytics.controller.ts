@@ -133,16 +133,19 @@ router.get("/search", async (req: Request, res: Response, next: NextFunction) =>
     const [formulas, ingredients, mbrs] = await Promise.all([
       formulaModel
         .find(regex ? { $or: [{ formulaName: regex }, { category: regex }] } : {})
+        .select("formulaName category status formulaType updatedAt")
         .sort({ updatedAt: -1 })
         .limit(10)
         .lean(),
       ingredientModel
         .find(regex ? { $or: [{ commercialName: regex }, { inciName: regex }] } : {})
+        .select("commercialName inciName primaryFunction categoryId updatedAt")
         .sort({ updatedAt: -1 })
         .limit(10)
         .lean(),
       mbrModel
         .find(regex ? { batchNumber: regex } : {})
+        .select("mbrCode batchNumber status revision formulaId updatedAt")
         .populate("formulaId", "formulaName category")
         .sort({ updatedAt: -1 })
         .limit(10)
@@ -155,13 +158,35 @@ router.get("/search", async (req: Request, res: Response, next: NextFunction) =>
   }
 });
 
-// Live notifications derived from recent DB records
+// Live notifications derived from recent DB records (cached 30s)
 router.get("/notifications", async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const cached = memoryCache.get<any>("analytics:notifications");
+    if (cached) {
+      res.status(200).json(cached);
+      return;
+    }
+
     const [recentFormulas, recentIngredients, recentMbrs] = await Promise.all([
-      formulaModel.find().sort({ updatedAt: -1 }).limit(5).lean(),
-      ingredientModel.find().sort({ createdAt: -1 }).limit(5).lean(),
-      mbrModel.find().populate("formulaId", "formulaName").sort({ updatedAt: -1 }).limit(5).lean(),
+      formulaModel
+        .find()
+        .select("formulaName category status createdAt updatedAt")
+        .sort({ updatedAt: -1 })
+        .limit(5)
+        .lean(),
+      ingredientModel
+        .find()
+        .select("commercialName inciName createdAt")
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .lean(),
+      mbrModel
+        .find()
+        .select("batchNumber status formulaId createdAt updatedAt")
+        .populate("formulaId", "formulaName")
+        .sort({ updatedAt: -1 })
+        .limit(5)
+        .lean(),
     ]);
 
     const notifications = [
@@ -191,7 +216,9 @@ router.get("/notifications", async (req: Request, res: Response, next: NextFunct
         new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
     );
 
-    res.status(200).json({ notifications });
+    const payload = { notifications };
+    memoryCache.set("analytics:notifications", payload, 30 * 1000);
+    res.status(200).json(payload);
   } catch (err) {
     next(err);
   }

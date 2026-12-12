@@ -8,6 +8,7 @@ import { generateKashierHash, verifyKashierWebhook, verifyKashierRedirectSignatu
 import { encrypt } from "../../utilites/crypto/enc.js";
 import { decrypt } from "../../utilites/crypto/dec.js";
 import { emailEmitter } from "../../utilites/events/email.event.js";
+import { memoryCache } from "../../utilites/cache/memoryCache.js";
 import * as validation from "./payment.validation.js";
 
 const SUCCESS_STATUSES = ["SUCCESS", "CAPTURED", "PAID", "COMPLETED", "APPROVED"];
@@ -255,8 +256,11 @@ class PaymentService {
           subscriptionEndDate,
         },
       },
-      { new: true }
+      { returnDocument: "after" }
     );
+    memoryCache.delete(`auth:user:${String(userId)}`);
+    memoryCache.delete(`subscription:${String(userId)}`);
+    memoryCache.invalidatePrefix("templates:list:");
 
     if (updatedUser?.email) {
       emailEmitter.emit("sendInvoiceEmail", {
@@ -446,8 +450,11 @@ class PaymentService {
         const updatedUser = await userModel.findByIdAndUpdate(
           order.userId,
           userUpdate,
-          { new: true }
+          { returnDocument: "after" }
         );
+        memoryCache.delete(`auth:user:${String(order.userId)}`);
+        memoryCache.delete(`subscription:${String(order.userId)}`);
+        memoryCache.invalidatePrefix("templates:list:");
 
         if (updatedUser?.email) {
           emailEmitter.emit("sendInvoiceEmail", {
@@ -641,6 +648,15 @@ class PaymentService {
    */
   getSubscriptionStatus = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const userId = (req as any).user._id;
+    const subCacheKey = `subscription:${String(userId)}`;
+    const cachedSub = memoryCache.get<any>(subCacheKey);
+    if (cachedSub) {
+      res.status(200).json({
+        message: "Subscription status retrieved successfully",
+        subscription: cachedSub,
+      });
+      return;
+    }
 
     const user = await userModel
       .findById(userId)
@@ -666,24 +682,27 @@ class PaymentService {
     const freeTrialFormulasUsed = Number((user as any).freeTrialFormulasUsed || 0);
     const freeTrialAvailable = !hasActivePaid && freeTrialFormulasUsed < 1;
 
+    const subscriptionPayload = {
+      activePlan: latestPkg?.name || null,
+      planStatus: isExpired ? "expired" : user.planStatus,
+      subscriptionEndDate: user.subscriptionEndDate || null,
+      isExpired,
+      freeTrialAvailable,
+      freeTrialFormulasUsed,
+      freeTrialLimit: 1,
+      daysRemaining: user.subscriptionEndDate
+        ? Math.max(0, Math.ceil((new Date(user.subscriptionEndDate).getTime() - now.getTime()) / (1000 * 60 * 60 * 24)))
+        : 0,
+      hasSavedCard: !!user.cardLastFour,
+      cardLastFour: user.cardLastFour || null,
+      cardBrand: user.cardBrand || null,
+      purchasedPackages: user.purchasedPackages,
+    };
+    memoryCache.set(subCacheKey, subscriptionPayload, 30 * 1000);
+
     res.status(200).json({
       message: "Subscription status retrieved successfully",
-      subscription: {
-        activePlan: latestPkg?.name || null,
-        planStatus: isExpired ? "expired" : user.planStatus,
-        subscriptionEndDate: user.subscriptionEndDate || null,
-        isExpired,
-        freeTrialAvailable,
-        freeTrialFormulasUsed,
-        freeTrialLimit: 1,
-        daysRemaining: user.subscriptionEndDate
-          ? Math.max(0, Math.ceil((new Date(user.subscriptionEndDate).getTime() - now.getTime()) / (1000 * 60 * 60 * 24)))
-          : 0,
-        hasSavedCard: !!user.cardLastFour,
-        cardLastFour: user.cardLastFour || null,
-        cardBrand: user.cardBrand || null,
-        purchasedPackages: user.purchasedPackages,
-      },
+      subscription: subscriptionPayload,
     });
   };
 }

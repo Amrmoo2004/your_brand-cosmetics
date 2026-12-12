@@ -373,12 +373,13 @@ class AuthService {
     if (typeof phone === "string") update.phone = phone.trim();
 
     const user = await userModel
-      .findByIdAndUpdate(userId, { $set: update }, { new: true })
+      .findByIdAndUpdate(userId, { $set: update }, { returnDocument: "after" })
       .select("-password -otp -otpExpiresAt -cardToken");
 
     if (!user) {
       throw new BadRequestException("User not found");
     }
+    memoryCache.delete(`auth:user:${String(userId)}`);
 
     res.status(200).json({ message: "Profile updated successfully", user });
   };

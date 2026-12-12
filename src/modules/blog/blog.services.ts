@@ -7,6 +7,7 @@ import { BadRequestException, ApplicationException } from "../../utilites/respon
 import { stripUndefined } from "../../utilites/helpers/stripUndefined.js";
 import { getAccessTokenFromCookie } from "../../utilites/token/cookie.js";
 import { verifyAccessToken } from "../../utilites/token/token.js";
+import { memoryCache } from "../../utilites/cache/memoryCache.js";
 import * as validation from "./blog.validation.js";
 
 function slugify(text: string): string {
@@ -41,7 +42,10 @@ async function isRequestFromAdmin(req: Request): Promise<boolean> {
     if (!token) return false;
     const decoded: any = verifyAccessToken(token);
     if (!decoded?.id) return false;
-    const user = await userModel.findById(decoded.id).select("role").lean();
+    const cachedUser = memoryCache.get<any>(`auth:user:${decoded.id}`);
+    if (cachedUser) return cachedUser.role === "admin";
+    const user = await userModel.findById(decoded.id).select("-password -refreshTokenHash").lean();
+    if (user) memoryCache.set(`auth:user:${decoded.id}`, user, 60 * 1000);
     return user?.role === "admin";
   } catch {
     return false;
@@ -66,6 +70,7 @@ class BlogService {
           createdBy: userId,
         }) as any
       );
+      memoryCache.invalidatePrefix("blogs:");
 
       res.status(201).json({
         message: "Article created successfully",
@@ -80,6 +85,16 @@ class BlogService {
     try {
       const { all, category, featured, search } = req.query;
       const includeDrafts = all === "true" && (await isRequestFromAdmin(req));
+      const cacheKey = `blogs:list:${JSON.stringify({ includeDrafts, category, featured, search })}`;
+      const cached = memoryCache.get<any[]>(cacheKey);
+      if (cached) {
+        res.status(200).json({
+          message: "Articles retrieved successfully",
+          count: cached.length,
+          blogs: cached,
+        });
+        return;
+      }
 
       const filter: any = {};
       if (!includeDrafts) {
@@ -109,6 +124,8 @@ class BlogService {
         .sort({ publishedAt: -1, createdAt: -1 })
         .lean();
 
+      memoryCache.set(cacheKey, blogs, 5 * 60 * 1000);
+
       res.status(200).json({
         message: "Articles retrieved successfully",
         count: blogs.length,
@@ -126,11 +143,18 @@ class BlogService {
         throw new BadRequestException("Article identifier is required");
       }
 
-      const query = mongoose.isValidObjectId(idOrSlug)
-        ? { $or: [{ _id: idOrSlug }, { slug: idOrSlug.toLowerCase() }] }
-        : { slug: idOrSlug.toLowerCase() };
+      const itemCacheKey = `blogs:item:${idOrSlug.toLowerCase()}`;
+      let blog = memoryCache.get<any>(itemCacheKey);
+      if (!blog) {
+        const query = mongoose.isValidObjectId(idOrSlug)
+          ? { $or: [{ _id: idOrSlug }, { slug: idOrSlug.toLowerCase() }] }
+          : { slug: idOrSlug.toLowerCase() };
 
-      const blog = await blogModel.findOne(query).lean();
+        blog = await blogModel.findOne(query).lean();
+        if (blog && blog.status === "published") {
+          memoryCache.set(itemCacheKey, blog, 5 * 60 * 1000);
+        }
+      }
       if (!blog) {
         throw new ApplicationException("Article not found", 404);
       }
@@ -174,9 +198,10 @@ class BlogService {
       }
 
       const blog = await blogModel.findByIdAndUpdate(existing._id, updatePayload, {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       });
+      memoryCache.invalidatePrefix("blogs:");
 
       res.status(200).json({
         message: "Article updated successfully",
@@ -198,6 +223,7 @@ class BlogService {
       if (!deleted) {
         throw new ApplicationException("Article not found", 404);
       }
+      memoryCache.invalidatePrefix("blogs:");
 
       res.status(200).json({
         message: "Article deleted successfully",

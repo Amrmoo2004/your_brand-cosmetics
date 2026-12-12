@@ -250,6 +250,11 @@ class IngredientService {
     });
   };
 
+  warmCache = async (): Promise<void> => {
+    const catalog = await this.getCatalog();
+    this.computeStatsFromCatalog(catalog);
+  };
+
   getStats = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const stats = await this.getCachedStats();
 

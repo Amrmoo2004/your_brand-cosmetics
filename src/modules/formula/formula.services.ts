@@ -163,9 +163,12 @@ class FormulaService {
 
     if (consumedFreeTrial) {
       const { userModel } = await import("../DB/models/user.model.js");
+      const { memoryCache } = await import("../../utilites/cache/memoryCache.js");
       await userModel.findByIdAndUpdate(userId, {
         $inc: { freeTrialFormulasUsed: 1 },
       });
+      memoryCache.delete(`auth:user:${String(userId)}`);
+      memoryCache.delete(`subscription:${String(userId)}`);
     }
 
     res.status(201).json({

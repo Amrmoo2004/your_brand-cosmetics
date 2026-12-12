@@ -132,6 +132,20 @@ export const bootstrap = async (): Promise<express.Application> => {
 
     await import("./modules/DB/db.connect.js").then(({ default: connectDB }) => connectDB());
 
+    // ── Warm hot in-memory caches in the background so the first request is instant ──
+    Promise.allSettled([
+        import("./modules/ingredient/ingredient.services.js").then(({ ingredientService }) =>
+            ingredientService.warmCache()
+        ),
+        import("./modules/DB/models/subscriptionPackage.model.js").then(
+            async ({ subscriptionPackageModel }) => {
+                const { memoryCache } = await import("./utilites/cache/memoryCache.js");
+                const pkgs = await subscriptionPackageModel.find().sort({ price: 1 }).lean();
+                memoryCache.set("packages:all", pkgs, 5 * 60 * 1000);
+            }
+        ),
+    ]).catch(() => {});
+
     // ── Start Cron Jobs ──────────────────────────────────────────────────────────
     startSubscriptionCron();
 
