@@ -22,10 +22,24 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+interface AllowedPercentageRange {
+  min: number;
+  max: number;
+}
+
 interface RawIngredient {
   id: string;
   name: string;
   description?: string;
+  allowedPercentageRange?: AllowedPercentageRange | null;
+}
+
+interface RawEntry {
+  id: string;
+  name: string;
+  percentage?: string;
+  dependencies?: string;
+  allowedPercentageRange?: AllowedPercentageRange | null;
 }
 
 interface RawSection {
@@ -37,8 +51,24 @@ interface RawSection {
   maxIngredients: number;
   minPercentage: number;
   maxPercentage: number;
-  defaultPercentage?: string;
+  defaultPercentage?: string | number;
+  entries?: RawEntry[];
   ingredients: RawIngredient[];
+}
+
+interface RawCompleteFormulaSection {
+  id: string;
+  name: string;
+  phase: string;
+  selectedEntries?: RawEntry[];
+}
+
+interface RawCompleteFormula {
+  totalPercentage?: string;
+  ingredientCount?: number;
+  methodText?: string | null;
+  methodSteps?: string[];
+  sections?: RawCompleteFormulaSection[];
 }
 
 interface RawTemplate {
@@ -49,6 +79,7 @@ interface RawTemplate {
   };
   methodText: string | null;
   sections: RawSection[];
+  completeFormula?: RawCompleteFormula;
 }
 
 interface RawDataset {
@@ -210,6 +241,51 @@ function buildMethodSteps(templateName: string, sections: RawSection[]): string[
   ];
 }
 
+function extractMethodSteps(tpl: RawTemplate): string[] {
+  const rawSteps = tpl.completeFormula?.methodSteps;
+  if (Array.isArray(rawSteps) && rawSteps.length > 0) {
+    const cleaned = rawSteps
+      .map((s) => String(s || "").replace(/^\s*\d+\.\s*/, "").trim())
+      .filter(Boolean);
+    if (cleaned.length > 0) return cleaned;
+  }
+
+  const rawText = tpl.completeFormula?.methodText || tpl.methodText;
+  if (typeof rawText === "string" && rawText.trim()) {
+    const cleaned = rawText
+      .split(/\r?\n+/)
+      .map((s) => s.replace(/^\s*\d+\.\s*/, "").trim())
+      .filter(Boolean);
+    if (cleaned.length > 0) return cleaned;
+  }
+
+  return buildMethodSteps(tpl.formula.name, tpl.sections);
+}
+
+function buildCompleteRangeMap(
+  tpl: RawTemplate
+): Map<string, Map<string, AllowedPercentageRange>> {
+  const bySection = new Map<string, Map<string, AllowedPercentageRange>>();
+  for (const cfSec of tpl.completeFormula?.sections || []) {
+    const ingMap = new Map<string, AllowedPercentageRange>();
+    for (const entry of cfSec.selectedEntries || []) {
+      if (
+        entry.allowedPercentageRange &&
+        typeof entry.allowedPercentageRange.min === "number" &&
+        typeof entry.allowedPercentageRange.max === "number"
+      ) {
+        ingMap.set(String(entry.id), entry.allowedPercentageRange);
+      }
+    }
+    bySection.set(String(cfSec.id), ingMap);
+  }
+  return bySection;
+}
+
+function clampPct(val: number): number {
+  return Math.max(0, Math.min(100, val));
+}
+
 async function run() {
   const uri = process.env.MONGO_URI || process.env.DB_URI;
   if (!uri) {
@@ -333,13 +409,17 @@ async function run() {
     const phaseDoc = await phaseModel.findOneAndUpdate(
       { code: `PHASE_${letter}` },
       {
-        name: `Phase ${letter}`,
-        code: `PHASE_${letter}`,
-        description: phaseDescriptions[letter] || `Formulation Phase ${letter}`,
-        assignedCategories: catIds,
-        createdBy,
+        $setOnInsert: {
+          name: `Phase ${letter}`,
+          code: `PHASE_${letter}`,
+          description: phaseDescriptions[letter] || `Formulation Phase ${letter}`,
+          createdBy,
+        },
+        $addToSet: {
+          assignedCategories: { $each: catIds },
+        },
       },
-      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true }
     );
     phaseIdByLetter.set(letter, phaseDoc._id);
   }
@@ -403,11 +483,13 @@ async function run() {
   let seededTemplates = 0;
   for (const tpl of raw.templates) {
     const { category, formulaType } = inferCategoryAndType(tpl.formula.name);
+    const completeRangesBySec = buildCompleteRangeMap(tpl);
 
     const mappedPhases = tpl.sections.map((sec) => {
       const isConstantBase = sec.selectionType === "constant";
       const catId = categoryIdByName.get(sec.name);
       const phaseObjId = phaseIdByLetter.get(sec.phase);
+      const secRangeMap = completeRangesBySec.get(String(sec.id));
 
       const seenInSec = new Set<string>();
       const ingredients = (sec.ingredients || [])
@@ -418,10 +500,23 @@ async function run() {
           if (seenInSec.has(idStr)) return null;
           seenInSec.add(idStr);
 
+          const range =
+            ing.allowedPercentageRange || secRangeMap?.get(String(ing.id)) || null;
+          const minPct = isConstantBase
+            ? 0
+            : range
+            ? clampPct(range.min)
+            : 0;
+          const maxPct = isConstantBase
+            ? clampPct(sec.maxPercentage ?? 100)
+            : range
+            ? Math.max(minPct, clampPct(range.max))
+            : clampPct(sec.maxPercentage ?? 100);
+
           return {
             ingredientId: objId,
-            minPercentage: 0,
-            maxPercentage: sec.maxPercentage ?? 100,
+            minPercentage: minPct,
+            maxPercentage: maxPct,
             isRequired: isConstantBase,
             isQsBase: isConstantBase,
           };
@@ -456,7 +551,7 @@ async function run() {
     });
 
     await formulaTemplateModel.findOneAndUpdate(
-      { templateName: tpl.formula.name },
+      { templateName: tpl.formula.name, packageId: pkg._id },
       {
         $set: {
           templateName: tpl.formula.name,
@@ -466,7 +561,7 @@ async function run() {
           description: `Professional ${tpl.formula.name} formulation template with ${tpl.sections.length} structured phases and automatic Q.S. 100% base balancing.`,
           phases: mappedPhases,
           compatibilityRules: [],
-          methodSteps: buildMethodSteps(tpl.formula.name, tpl.sections),
+          methodSteps: extractMethodSteps(tpl),
           activeStatus: true,
           createdBy,
         },

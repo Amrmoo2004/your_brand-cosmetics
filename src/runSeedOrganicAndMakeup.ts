@@ -23,10 +23,16 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+interface AllowedPercentageRange {
+  min: number;
+  max: number;
+}
+
 interface RawIngredient {
   id: string;
   name: string;
   description?: string;
+  allowedPercentageRange?: AllowedPercentageRange | null;
 }
 
 interface RawEntry {
@@ -34,6 +40,7 @@ interface RawEntry {
   name: string;
   percentage?: string;
   dependencies?: string;
+  allowedPercentageRange?: AllowedPercentageRange | null;
 }
 
 interface RawSection {
@@ -45,9 +52,24 @@ interface RawSection {
   maxIngredients: number;
   minPercentage: number;
   maxPercentage: number;
-  defaultPercentage?: string;
+  defaultPercentage?: string | number;
   entries?: RawEntry[];
   ingredients: RawIngredient[];
+}
+
+interface RawCompleteFormulaSection {
+  id: string;
+  name: string;
+  phase: string;
+  selectedEntries?: RawEntry[];
+}
+
+interface RawCompleteFormula {
+  totalPercentage?: string;
+  ingredientCount?: number;
+  methodText?: string | null;
+  methodSteps?: string[];
+  sections?: RawCompleteFormulaSection[];
 }
 
 interface RawTemplate {
@@ -58,6 +80,7 @@ interface RawTemplate {
   };
   methodText: string | null;
   sections: RawSection[];
+  completeFormula?: RawCompleteFormula;
 }
 
 interface RawDataset {
@@ -335,6 +358,51 @@ const DATASETS: DatasetConfig[] = [
   },
 ];
 
+function extractMethodSteps(tpl: RawTemplate, datasetLabel: string): string[] {
+  const rawSteps = tpl.completeFormula?.methodSteps;
+  if (Array.isArray(rawSteps) && rawSteps.length > 0) {
+    const cleaned = rawSteps
+      .map((s) => String(s || "").replace(/^\s*\d+\.\s*/, "").trim())
+      .filter(Boolean);
+    if (cleaned.length > 0) return cleaned;
+  }
+
+  const rawText = tpl.completeFormula?.methodText || tpl.methodText;
+  if (typeof rawText === "string" && rawText.trim()) {
+    const cleaned = rawText
+      .split(/\r?\n+/)
+      .map((s) => s.replace(/^\s*\d+\.\s*/, "").trim())
+      .filter(Boolean);
+    if (cleaned.length > 0) return cleaned;
+  }
+
+  return buildMethodSteps(tpl.formula.name, tpl.sections, datasetLabel);
+}
+
+function buildCompleteRangeMap(
+  tpl: RawTemplate
+): Map<string, Map<string, AllowedPercentageRange>> {
+  const bySection = new Map<string, Map<string, AllowedPercentageRange>>();
+  for (const cfSec of tpl.completeFormula?.sections || []) {
+    const ingMap = new Map<string, AllowedPercentageRange>();
+    for (const entry of cfSec.selectedEntries || []) {
+      if (
+        entry.allowedPercentageRange &&
+        typeof entry.allowedPercentageRange.min === "number" &&
+        typeof entry.allowedPercentageRange.max === "number"
+      ) {
+        ingMap.set(String(entry.id), entry.allowedPercentageRange);
+      }
+    }
+    bySection.set(String(cfSec.id), ingMap);
+  }
+  return bySection;
+}
+
+function clampPct(val: number): number {
+  return Math.max(0, Math.min(100, val));
+}
+
 async function run() {
   const uri = process.env.MONGO_URI || process.env.DB_URI;
   if (!uri) {
@@ -555,11 +623,13 @@ async function run() {
         : rawName;
 
       const formulaType = inferFormulaType(rawName, cfg.categoryLabel);
+      const completeRangesBySec = buildCompleteRangeMap(tpl);
 
       const mappedPhases = tpl.sections.map((sec) => {
         const isConstantBase = sec.selectionType === "constant";
         const catId = categoryIdByName.get(sec.name);
         const phaseObjId = phaseIdByLetter.get(sec.phase);
+        const secRangeMap = completeRangesBySec.get(String(sec.id));
 
         const seenInSec = new Set<string>();
         const ingredients = getSectionIngredients(sec)
@@ -570,10 +640,23 @@ async function run() {
             if (seenInSec.has(idStr)) return null;
             seenInSec.add(idStr);
 
+            const range =
+              ing.allowedPercentageRange || secRangeMap?.get(String(ing.id)) || null;
+            const minPct = isConstantBase
+              ? 0
+              : range
+              ? clampPct(range.min)
+              : 0;
+            const maxPct = isConstantBase
+              ? clampPct(sec.maxPercentage ?? 100)
+              : range
+              ? Math.max(minPct, clampPct(range.max))
+              : clampPct(sec.maxPercentage ?? 100);
+
             return {
               ingredientId: objId,
-              minPercentage: 0,
-              maxPercentage: sec.maxPercentage ?? 100,
+              minPercentage: minPct,
+              maxPercentage: maxPct,
               isRequired: isConstantBase,
               isQsBase: isConstantBase,
             };
@@ -618,7 +701,7 @@ async function run() {
             description: `Professional ${templateName} formulation template with ${tpl.sections.length} structured phases and automatic Q.S. 100% base balancing.`,
             phases: mappedPhases,
             compatibilityRules: [],
-            methodSteps: buildMethodSteps(rawName, tpl.sections, cfg.categoryLabel),
+            methodSteps: extractMethodSteps(tpl, cfg.categoryLabel),
             activeStatus: true,
             createdBy,
           },
