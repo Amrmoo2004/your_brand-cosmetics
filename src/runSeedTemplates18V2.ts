@@ -108,6 +108,44 @@ function extractPhaseLetter(phaseName: string, idx: number): string {
   return String.fromCharCode(65 + Math.min(idx, 25));
 }
 
+function buildDescriptivePhaseName(p: RawTemplatePhase, letter: string): string {
+  const raw = String(p.phaseName || `Phase ${letter}`).trim();
+  // Keep as-is if it already has a descriptive suffix
+  if (/[—–-]/.test(raw) && raw.length > 10) return raw;
+
+  const labels: string[] = [];
+  const pushUnique = (label: string) => {
+    const clean = label.trim();
+    if (!clean) return;
+    if (!labels.some((x) => x.toLowerCase() === clean.toLowerCase())) {
+      labels.push(clean);
+    }
+  };
+
+  for (const ing of p.ingredients || []) {
+    pushUnique(ing.ingredientId);
+  }
+
+  for (const ac of p.allowedCategories || []) {
+    const norm = normalizeKey(ac.categoryId);
+    if (norm === "water alternatives" && labels.some((l) => l.toLowerCase() === "water")) {
+      continue;
+    }
+    if (norm === "chelating agent" && labels.length >= 2) {
+      continue;
+    }
+    pushUnique(ac.categoryId);
+  }
+
+  if (labels.length === 0) return raw;
+  const shown = labels.slice(0, 3);
+  const title =
+    shown.length === 1
+      ? shown[0]
+      : `${shown.slice(0, -1).join(", ")} & ${shown[shown.length - 1]}`;
+  return `Phase ${letter} — ${title}`;
+}
+
 // ── Category Mapping (exact JSON names -> existing DB category codes) ────────
 
 const CATEGORY_NAME_TO_CODE: Record<string, string> = {
@@ -871,7 +909,7 @@ async function run() {
 
       return {
         ...(phaseObjId ? { phaseId: phaseObjId } : {}),
-        phaseName: p.phaseName.trim(),
+        phaseName: buildDescriptivePhaseName(p, phaseLetter),
         minPercentage: minPct,
         maxPercentage: maxPct,
         minItems,
