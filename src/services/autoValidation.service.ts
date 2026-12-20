@@ -431,9 +431,17 @@ export const validateFormula = async (
             case "REQUIRE_PHASE": {
               if (!rule.requiredPhaseName) break;
               const phasesWithCategory = categoryPhaseMap.get(conditionCatId);
-              const isInCorrectPhase = phasesWithCategory?.has(rule.requiredPhaseName);
+              const reqLower = rule.requiredPhaseName.trim().toLowerCase();
+              const reqLetter = reqLower.match(/phase\s*([a-z])/i)?.[1];
+              const matchesRequiredPhase = (phaseName: string) => {
+                const pLower = phaseName.trim().toLowerCase();
+                if (pLower === reqLower || pLower.startsWith(reqLower)) return true;
+                const pLetter = pLower.match(/phase\s*([a-z])/i)?.[1];
+                return Boolean(reqLetter && pLetter && reqLetter === pLetter);
+              };
               const isOnlyInCorrectPhase =
-                phasesWithCategory?.size === 1 && isInCorrectPhase;
+                Boolean(phasesWithCategory && phasesWithCategory.size > 0) &&
+                [...phasesWithCategory!].every(matchesRequiredPhase);
               if (!isOnlyInCorrectPhase) {
                 allRulesPassed = false;
                 checks.push({
