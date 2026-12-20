@@ -1,0 +1,3657 @@
+{
+  "templateCount": 18,
+  "categories": [
+    "Skincare",
+    "Haircare",
+    "Organic"
+  ],
+  "templates": [
+    {
+      "templateName": "Aqua-Velvet Daily Moisture Serum (Cold Process)",
+      "category": "Skincare",
+      "formulaType": "Serum (Gel-like, water based)",
+      "description": "سيروم مائي مرطّب يومي خفيف القوام (تحضير بارد) غني بالهيالورونيك أسيد ومضادات الأكسدة النباتية، مصمم بثبات كامل للزوجة والشفافية عند pH مستهدف بين 5.0 و5.5.",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 86.0,
+          "maxPercentage": 96.5,
+          "minItems": 2,
+          "maxItems": 9,
+          "allowedCategories": [
+            {
+              "categoryId": "Water alternatives",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 15,
+              "minPercentagePerItem": 0,
+              "maxPercentagePerItem": 15
+            },
+            {
+              "categoryId": "Chelating agent",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.2,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.2
+            },
+            {
+              "categoryId": "Actives",
+              "minItems": 1,
+              "maxItems": 3,
+              "minPercentage": 1,
+              "maxPercentage": 8,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 5
+            },
+            {
+              "categoryId": "Added extras/extracts",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 3,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 2
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Water",
+              "minPercentage": 60,
+              "maxPercentage": 95,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 2.2,
+          "maxPercentage": 9.0,
+          "minItems": 2,
+          "maxItems": 4,
+          "allowedCategories": [
+            {
+              "categoryId": "Humectant",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 2,
+              "maxPercentage": 8,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 6
+            },
+            {
+              "categoryId": "Gum/Polymer",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 0.2,
+              "maxPercentage": 1,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 0.8
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 0.0,
+          "maxPercentage": 2.0,
+          "minItems": 0,
+          "maxItems": 4,
+          "allowedCategories": [
+            {
+              "categoryId": "Solubiliser",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 1.5,
+              "minPercentagePerItem": 0.3,
+              "maxPercentagePerItem": 1.5
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 0.3,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.3
+            },
+            {
+              "categoryId": "Antioxidant",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.2,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.2
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 0.6,
+          "maxPercentage": 1.5,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.6,
+              "maxPercentage": 1.5,
+              "minPercentagePerItem": 0.6,
+              "maxPercentagePerItem": 1.5
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Essential oil/Fragrance",
+          "requiredCategory": "Solubiliser",
+          "errorMessage": "يجب إضافة مذيب (Solubiliser) في Phase C بنسبة 3:1 إلى 5:1 عند استخدام العطور أو الزيوت العطرية لمنع تعكير السيروم.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Preservative",
+          "requiredPhaseName": "Phase D",
+          "errorMessage": "يجب إضافة المادة الحافظة في المرحلة المستقلة Phase D بعد اكتمال تكوين الجل.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Gum/Polymer",
+          "requiredPhaseName": "Phase B",
+          "errorMessage": "يجب تشتيت الصمغ أو البوليمر في المرطب (Phase B) قبل إضافته إلى الطور المائي لتجنب التكتل.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Combine ingredients in Phase A under low shear until completely dissolved and homogeneous.",
+        "2. Combine ingredients in Phase B (pre-disperse the Gum/Polymer into the Humectant) until a smooth, lump-free slurry forms, then add slowly to Phase A under medium shear and mix for 15-20 minutes until a uniform translucent gel forms.",
+        "3. If using Fragrance or Essential Oils, combine Phase C ingredients in a separate beaker until clear, then add slowly to Phase A/B under low shear until homogeneous.",
+        "4. Add Phase D (Preservative) slowly to Phase A/B/C under low shear and stir until fully incorporated.",
+        "5. Check and adjust pH to 5.0 - 5.5 (maintain 5.2 - 5.5 if Niacinamide is included). Cover and allow to de-aerate overnight, give a gentle final stir, then package into airless pumps or dropper bottles."
+      ]
+    },
+    {
+      "templateName": "Botanical Silk Organic Hand Emulsion",
+      "category": "Organic",
+      "formulaType": "O/W Cream (Face or body)",
+      "description": "كريم يدين عضوي غني بالزيوت والزبدات الطبيعية لترطيب وحماية البشرة الجافة، مصمّم بمستحلبات ومضادات أكسدة وحافظات متوافقة مع معايير الأورجانيك عند pH بين 5.0 و5.5.",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 55.0,
+          "maxPercentage": 79.0,
+          "minItems": 1,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Water alternatives",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 15,
+              "minPercentagePerItem": 0,
+              "maxPercentagePerItem": 15
+            },
+            {
+              "categoryId": "Chelating agent",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.2,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.2
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Water",
+              "minPercentage": 40,
+              "maxPercentage": 79,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 2.2,
+          "maxPercentage": 7.0,
+          "minItems": 2,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Humectant",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 2,
+              "maxPercentage": 6.5,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 5
+            },
+            {
+              "categoryId": "Gum/Polymer",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.2,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 0.5
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 16.0,
+          "maxPercentage": 30.0,
+          "minItems": 3,
+          "maxItems": 9,
+          "allowedCategories": [
+            {
+              "categoryId": "Anionic emulsifier",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 1.5,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 1.5
+            },
+            {
+              "categoryId": "Non-ionic emulsifier - high HLB",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 3,
+              "maxPercentage": 6,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 5
+            },
+            {
+              "categoryId": "Consistency factor",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 2,
+              "maxPercentage": 5,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 3
+            },
+            {
+              "categoryId": "Lipids (oils & butters)",
+              "minItems": 1,
+              "maxItems": 4,
+              "minPercentage": 11,
+              "maxPercentage": 20,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 10
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 0.2,
+          "maxPercentage": 5.0,
+          "minItems": 1,
+          "maxItems": 6,
+          "allowedCategories": [
+            {
+              "categoryId": "Actives",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 1,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 1
+            },
+            {
+              "categoryId": "Added extras/extracts",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 3,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 3
+            },
+            {
+              "categoryId": "Antioxidant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.2,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 0.5
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 0.5
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase E",
+          "minPercentage": 0.6,
+          "maxPercentage": 1.5,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.6,
+              "maxPercentage": 1.5,
+              "minPercentagePerItem": 0.6,
+              "maxPercentagePerItem": 1.5
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Lipids (oils & butters)",
+          "requiredCategory": "Antioxidant",
+          "errorMessage": "يجب إضافة مضاد أكسدة طبيعي (مثل Mixed Tocopherols) في Phase D لحماية الزيوت العضوية من التزنخ.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Added extras/extracts",
+          "requiredPhaseName": "Phase D",
+          "errorMessage": "يجب إضافة المستخلصات النباتية الحساسة للحرارة في مرحلة التبريد (Phase D) تحت 40 درجة مئوية.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Preservative",
+          "requiredPhaseName": "Phase E",
+          "errorMessage": "يجب إضافة المادة الحافظة العضوية في المرحلة المستقلة Phase E بعد التبريد تحت 40 درجة مئوية.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Combine Phase A ingredients (Water, optional Water alternatives, and natural Chelating agent) in a sanitized main beaker.",
+        "2. Combine Phase B (pre-disperse the natural Gum/Polymer in the Humectant) to form a smooth slurry, add to Phase A, and stir until a homogeneous gel forms.",
+        "3. Heat Phase A/B to 75°C. In a separate beaker, combine Phase C ingredients (Natural Emulsifiers, Consistency factors/Waxes, and Organic Lipids) and heat to 75°C until completely melted.",
+        "4. Add Phase C to Phase A/B under high-shear homogenizing for 2-3 minutes until a smooth, glossy, homogeneous emulsion forms.",
+        "5. Cool the emulsion under low-shear stirring to below 40°C, then add Phase D ingredients (Botanical Extracts, Actives, Natural Antioxidant, and Essential Oils) one by one and mix until uniform.",
+        "6. Add Phase E (Organic Preservative) and stir under low shear until thoroughly incorporated.",
+        "7. Cool to below 25°C and check/adjust pH to 5.0 - 5.5. Allow to thicken overnight, give a gentle final stir, then package into jars or tubes."
+      ]
+    },
+    {
+      "templateName": "Botanical Energy Velvet Facial Cream",
+      "category": "Skincare",
+      "formulaType": "O/W Cream (Face or body)",
+      "description": "كريم وجه خفيف ومنشّط للبشرة غني بزيت القهوة الخضراء وزبدة المورومورو، مطوّر بنظام تثبيت ثنائي (صمغ + كحول دهني) لمنع الفصل الحراري ويمنح ملمساً مخملياً سريع الامتصاص.",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 64.0,
+          "maxPercentage": 82.0,
+          "minItems": 1,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Water alternatives",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 10,
+              "minPercentagePerItem": 0,
+              "maxPercentagePerItem": 10
+            },
+            {
+              "categoryId": "Chelating agent",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.2,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.2
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Water",
+              "minPercentage": 54,
+              "maxPercentage": 82,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 2.2,
+          "maxPercentage": 6.5,
+          "minItems": 2,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Humectant",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 2,
+              "maxPercentage": 6,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 5
+            },
+            {
+              "categoryId": "Gum/Polymer",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.2,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 0.5
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 13.0,
+          "maxPercentage": 24.0,
+          "minItems": 4,
+          "maxItems": 9,
+          "allowedCategories": [
+            {
+              "categoryId": "Anionic emulsifier",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 1.5,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 1.5
+            },
+            {
+              "categoryId": "Non-ionic emulsifier - high HLB",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 3,
+              "maxPercentage": 5,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 5
+            },
+            {
+              "categoryId": "Consistency factor",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 1,
+              "maxPercentage": 3,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 3
+            },
+            {
+              "categoryId": "Lipids (oils & butters)",
+              "minItems": 2,
+              "maxItems": 5,
+              "minPercentage": 9,
+              "maxPercentage": 15,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 6
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 0.2,
+          "maxPercentage": 4.5,
+          "minItems": 1,
+          "maxItems": 5,
+          "allowedCategories": [
+            {
+              "categoryId": "Actives",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 2,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 2
+            },
+            {
+              "categoryId": "Added extras/extracts",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 2,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 2
+            },
+            {
+              "categoryId": "Antioxidant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.2,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 0.5
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.3,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.3
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase E",
+          "minPercentage": 0.8,
+          "maxPercentage": 1.5,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.8,
+              "maxPercentage": 1.5,
+              "minPercentagePerItem": 0.8,
+              "maxPercentagePerItem": 1.5
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Lipids (oils & butters)",
+          "requiredCategory": "Antioxidant",
+          "errorMessage": "يجب إضافة مضاد أكسدة في Phase D لحماية زيت القهوة الخضراء والزيوت النباتية من الأكسدة.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Lipids (oils & butters)",
+          "requiredCategory": "Gum/Polymer",
+          "errorMessage": "يجب إضافة صمغ أو بوليمر مثبت في Phase B لمنع فصل المستحلب الخفيف حرارياً.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Preservative",
+          "requiredPhaseName": "Phase E",
+          "errorMessage": "يجب إضافة المادة الحافظة في المرحلة المستقلة Phase E تحت 40 درجة مئوية.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Measure out Phase A (Water, optional Water alternatives, and Chelating agent) in a sanitized main beaker.",
+        "2. Combine Phase B (Humectant and Gum/Polymer) into a smooth slurry, add to Phase A, and stir until a uniform gel forms.",
+        "3. Heat Phase A/B to 75°C. Combine Phase C ingredients (Emulsifiers, Consistency factor, and Lipids including Green Coffee Oil, Murumuru Butter, and Caprylic/Capric Triglycerides) in a separate beaker and heat to 75°C until melted.",
+        "4. Add Phase C to Phase A/B under high-shear homogenizing for 2-3 minutes until a smooth, glossy soft cream forms.",
+        "5. Cool the emulsion under low-shear stirring to below 40°C, then incorporate Phase D (Antioxidant, optional Actives/Extracts, and Fragrance) until uniform.",
+        "6. Add Phase E (Preservative) under low shear until thoroughly blended.",
+        "7. Cool to below 25°C and check/adjust pH to 5.0 - 5.5. Allow to set overnight, give a gentle stir, and pack into airless pumps or cream jars."
+      ]
+    },
+    {
+      "templateName": "pH-Balanced Soothing Facial Syndet Bar",
+      "category": "Skincare",
+      "formulaType": "Solid Syndet Bar",
+      "description": "بار غسول وجه صلب لطيف وخالٍ من الصابون (Syndet) برغوة كريمية غنية، مصمّم بصلابة عالية باستخدام SCI ومواد مُصلّبة ومضبوط على pH البشرة (5.0 – 5.8) مع مواد ملطّفة.",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 54.0,
+          "maxPercentage": 79.0,
+          "minItems": 1,
+          "maxItems": 4,
+          "allowedCategories": [
+            {
+              "categoryId": "Anionic (primary) surfactant",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 10,
+              "minPercentagePerItem": 0,
+              "maxPercentagePerItem": 10
+            },
+            {
+              "categoryId": "Clay or Charcoal",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 10,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 8
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Sodium Cocoyl Isethionate (SCI)",
+              "minPercentage": 45,
+              "maxPercentage": 70,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 19.0,
+          "maxPercentage": 38.0,
+          "minItems": 3,
+          "maxItems": 6,
+          "allowedCategories": [
+            {
+              "categoryId": "Amphoteric (secondary) surfactant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 10,
+              "maxPercentage": 18,
+              "minPercentagePerItem": 10,
+              "maxPercentagePerItem": 18
+            },
+            {
+              "categoryId": "Non-ionic (tertiary) surfactant/mildness additive",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 5,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 5
+            },
+            {
+              "categoryId": "Consistency factor",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 5,
+              "maxPercentage": 10,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 8
+            },
+            {
+              "categoryId": "Lipids (oils & butters)",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 2,
+              "maxPercentage": 6,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 5
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 0.5,
+          "maxPercentage": 6.0,
+          "minItems": 1,
+          "maxItems": 7,
+          "allowedCategories": [
+            {
+              "categoryId": "Actives",
+              "minItems": 1,
+              "maxItems": 3,
+              "minPercentage": 0.5,
+              "maxPercentage": 3,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 2
+            },
+            {
+              "categoryId": "Added extras/extracts",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 1,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 1
+            },
+            {
+              "categoryId": "Antioxidant",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 0.5
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 1,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 1
+            },
+            {
+              "categoryId": "Shimmery mica",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.5
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 0.6,
+          "maxPercentage": 1.2,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.6,
+              "maxPercentage": 1.2,
+              "minPercentagePerItem": 0.6,
+              "maxPercentagePerItem": 1.2
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Amphoteric (secondary) surfactant",
+          "requiredCategory": "Preservative",
+          "errorMessage": "يجب إضافة مادة حافظة في Phase D لأن السرفكتانت السائل يحتوي على ماء لحماية البار من التلف الميكروبي.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Amphoteric (secondary) surfactant",
+          "requiredCategory": "Consistency factor",
+          "errorMessage": "يجب إضافة مادة مُصلّبة (مثل Cetyl/Cetearyl Alcohol أو Stearic Acid) في Phase B لضمان صلابة البار وعدم ذوبانه سريعاً.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Preservative",
+          "requiredPhaseName": "Phase D",
+          "errorMessage": "يجب إضافة المادة الحافظة في المرحلة المستقلة Phase D بعد انخفاض حرارة العجينة تحت 45 درجة مئوية.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Wear a dust mask when handling powdered surfactants. Weigh Phase A (SCI powder, optional secondary powdered surfactant, and Clays) into a heat-resistant beaker and mix uniformly.",
+        "2. Combine Phase B ingredients (Liquid Amphoteric/Non-ionic Surfactant, Consistency factors/Hardeners, and Lipids) in a separate beaker and heat in a water bath to 70-75°C until completely melted.",
+        "3. Pour melted Phase B into Phase A and heat gently at 70°C while folding and kneading until a cohesive, uniform dough-like paste forms.",
+        "4. Remove from heat and allow the dough to cool to below 45°C.",
+        "5. Fold in Phase C ingredients (Soothing Actives such as Panthenol, Allantoin, Bisabolol, Botanical Extracts, Antioxidant, Fragrance, and optional Mica) and knead evenly.",
+        "6. Add Phase D (Preservative) and knead thoroughly until completely homogeneous.",
+        "7. Test the pH of a 10% aqueous dispersion and adjust to 5.0 - 5.8 using Lactic or Citric Acid if needed before molding. Press firmly into molds, freeze for 20-30 minutes to unmold, then cure in a dry area for 48-72 hours."
+      ]
+    },
+    {
+      "templateName": "Silk-Lather Anhydrous Sugar Body Polish",
+      "category": "Skincare",
+      "formulaType": "Body Scrub (emulsified)",
+      "description": "مقشّر جسم رغوي بالسكر خالٍ من الماء (Anhydrous)، يجمع بين الزيوت والزبدات الطبيعية ومستحلب شطف وسرفكتانت بودرة لطيف يمنح رغوة ناعمة دون ذوبان السكر أو انفصال الزيت.",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 22.0,
+          "maxPercentage": 38.0,
+          "minItems": 4,
+          "maxItems": 6,
+          "allowedCategories": [
+            {
+              "categoryId": "Non-ionic emulsifier - high HLB",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 2,
+              "maxPercentage": 5,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 5
+            },
+            {
+              "categoryId": "Consistency factor",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 2,
+              "maxPercentage": 6,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 6
+            },
+            {
+              "categoryId": "Lipids (oils & butters)",
+              "minItems": 1,
+              "maxItems": 3,
+              "minPercentage": 6,
+              "maxPercentage": 15,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 10
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Jojoba oil",
+              "minPercentage": 8,
+              "maxPercentage": 24,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 0.3,
+          "maxPercentage": 2.0,
+          "minItems": 1,
+          "maxItems": 4,
+          "allowedCategories": [
+            {
+              "categoryId": "Antioxidant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.3,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.3,
+              "maxPercentagePerItem": 0.5
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 1,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 1
+            },
+            {
+              "categoryId": "Shimmery mica",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.5
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 59.0,
+          "maxPercentage": 76.5,
+          "minItems": 2,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Anionic (primary) surfactant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 5,
+              "maxPercentage": 12,
+              "minPercentagePerItem": 5,
+              "maxPercentagePerItem": 12
+            },
+            {
+              "categoryId": "Abrasive agent",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 3,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 3
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Sugar (Sucrose)",
+              "minPercentage": 50,
+              "maxPercentage": 65,
+              "isRequired": true,
+              "isQsBase": false
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 0.8,
+          "maxPercentage": 1.2,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.8,
+              "maxPercentage": 1.2,
+              "minPercentagePerItem": 0.8,
+              "maxPercentagePerItem": 1.2
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Lipids (oils & butters)",
+          "requiredCategory": "Consistency factor",
+          "errorMessage": "يجب إضافة عامل قوام (زبدة أو كحول دهني/شمع) في Phase A لمنع انفصال الزيت وترسّب السكر.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Lipids (oils & butters)",
+          "requiredCategory": "Antioxidant",
+          "errorMessage": "يجب إضافة مضاد أكسدة زيتي في Phase B لحماية الزيوت النباتية من التزنخ.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Preservative",
+          "requiredPhaseName": "Phase D",
+          "errorMessage": "يجب إضافة مادة حافظة قابلة للذوبان في الزيت في Phase D لحماية البرطمان من الأيدي المبللة أثناء الاستحمام.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Combine Phase A ingredients (Lipids/Oils/Butters, Consistency factor, and Rinse-Off Emulsifier) in a dry, sanitized beaker and heat to 75°C until completely melted and uniform.",
+        "2. Remove Phase A from heat and cool to 35-40°C while stirring periodically until the lipid base turns opaque and begins to thicken.",
+        "3. Add Phase B (Antioxidant, optional Fragrance/Essential Oils, and optional Mica) and Phase D (Oil-Soluble Preservative) to the cooled base and stir until homogeneous.",
+        "4. Wear a dust mask when handling powdered surfactants. Pre-blend Phase C (Granulated Sugar, anhydrous powdered Anionic Surfactant such as SCI or SLSA, and optional fine exfoliant) in a dry bowl.",
+        "5. Gradually fold Phase C into the thickened lipid base until evenly coated without trapping excessive air.",
+        "6. Allow the scrub to stabilize for 2-4 hours at room temperature to verify no oil pooling occurs, then pack into airtight wide-mouth jars."
+      ]
+    },
+    {
+      "templateName": "Buffered PHA Radiance Renewal Gel",
+      "category": "Skincare",
+      "formulaType": "Gel",
+      "description": "جل مقشّر لطيف بأحماض الـ PHA (مثل الجلوكونولاكتون واللاكتوبيونيك) ومستخلص العرقسوس لتنعيم وتوحيد لون البشرة، مدعّم بنظام بفر يحافظ على ثبات الـ pH عند 3.8 – 4.2.",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 82.0,
+          "maxPercentage": 96.2,
+          "minItems": 3,
+          "maxItems": 9,
+          "allowedCategories": [
+            {
+              "categoryId": "Water alternatives",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 10,
+              "minPercentagePerItem": 0,
+              "maxPercentagePerItem": 10
+            },
+            {
+              "categoryId": "Chelating agent",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.2,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.2
+            },
+            {
+              "categoryId": "Actives",
+              "minItems": 2,
+              "maxItems": 4,
+              "minPercentage": 2.5,
+              "maxPercentage": 10,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 6
+            },
+            {
+              "categoryId": "Added extras/extracts",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 4,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 3
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Water",
+              "minPercentage": 65,
+              "maxPercentage": 93,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 2.4,
+          "maxPercentage": 9.0,
+          "minItems": 2,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Humectant",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 2,
+              "maxPercentage": 8,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 6
+            },
+            {
+              "categoryId": "Gum/Polymer",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.4,
+              "maxPercentage": 1,
+              "minPercentagePerItem": 0.4,
+              "maxPercentagePerItem": 1
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 0.0,
+          "maxPercentage": 1.8,
+          "minItems": 0,
+          "maxItems": 2,
+          "allowedCategories": [
+            {
+              "categoryId": "Solubiliser",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 1.5,
+              "minPercentagePerItem": 0.3,
+              "maxPercentagePerItem": 1.5
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.3,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.3
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 0.8,
+          "maxPercentage": 1.2,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.8,
+              "maxPercentage": 1.2,
+              "minPercentagePerItem": 0.8,
+              "maxPercentagePerItem": 1.2
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Essential oil/Fragrance",
+          "requiredCategory": "Solubiliser",
+          "errorMessage": "يجب إضافة مذيب (Solubiliser) في Phase C عند استخدام عطر لمنع تعكير الجل.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Gum/Polymer",
+          "requiredPhaseName": "Phase B",
+          "errorMessage": "يجب استخدام صمغ أو بوليمر مقاوم للأحماض والأملاح (مثل Xanthan Gum أو HEC) وتشتيته في Phase B لتجنب انهيار اللزوجة مع أحماض الـ PHA والبفر.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Preservative",
+          "requiredPhaseName": "Phase D",
+          "errorMessage": "يجب إضافة المادة الحافظة المتوافقة مع الوسط الحامضي في المرحلة المستقلة Phase D.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Combine Water, optional Water alternatives, Chelating agent, Phase A Actives (PHA acids such as Gluconolactone/Lactobionic Acid, pH buffer such as Sodium Citrate/Sodium Lactate, and soothing actives like Allantoin — gently warm to 45°C only if needed to dissolve Allantoin, then cool), and Botanical Extracts until completely dissolved.",
+        "2. Combine Phase B (pre-disperse the acid-tolerant Gum/Polymer in the Humectant) to form a smooth slurry, then add slowly to Phase A under medium shear for 15-20 minutes until a smooth, uniform gel forms.",
+        "3. If using Fragrance/Essential Oils, combine Phase C ingredients until completely clear, then add slowly to Phase A/B under low shear.",
+        "4. Add Phase D (Preservative) slowly under low shear until homogeneous.",
+        "5. Check and adjust pH dropwise (using 10% NaOH or L-Arginine solution) to reach the buffered target range of 3.8 - 4.2. Re-check pH after 24 hours before packaging into airless pumps or opaque tubes."
+      ]
+    },
+    {
+      "templateName": "Milk-Rinse Micro-Polish Cleansing Oil Gel",
+      "category": "Skincare",
+      "formulaType": "Cleansing oil",
+      "description": "جل زيتي منظّف ومقشّر لطيف للوجه يتحول إلى حليب عند ملامسة الماء ويُشطف بنظافة تامة، مزوّد بمثخّن ومُعلّق زيوت يمنع ترسّب حبيبات البامبو الدقيقة.",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 77.0,
+          "maxPercentage": 89.0,
+          "minItems": 3,
+          "maxItems": 5,
+          "allowedCategories": [
+            {
+              "categoryId": "Lipids (oils & butters)",
+              "minItems": 1,
+              "maxItems": 3,
+              "minPercentage": 5,
+              "maxPercentage": 25,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 15
+            },
+            {
+              "categoryId": "Stabilising agent - oil compatible",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 2,
+              "maxPercentage": 6,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 6
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Caprylic/Capric Triglycerides",
+              "minPercentage": 46,
+              "maxPercentage": 80,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 10.0,
+          "maxPercentage": 16.0,
+          "minItems": 1,
+          "maxItems": 2,
+          "allowedCategories": [
+            {
+              "categoryId": "Non-ionic emulsifier - low HLB",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 6,
+              "maxPercentage": 12,
+              "minPercentagePerItem": 6,
+              "maxPercentagePerItem": 12
+            },
+            {
+              "categoryId": "Superfatting agent",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 6,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 6
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 0.2,
+          "maxPercentage": 1.2,
+          "minItems": 1,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Antioxidant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.2,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 0.5
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 0.5
+            },
+            {
+              "categoryId": "Shimmery mica",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.2,
+              "minPercentagePerItem": 0.01,
+              "maxPercentagePerItem": 0.2
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 0.5,
+          "maxPercentage": 2.0,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Abrasive agent",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.5,
+              "maxPercentage": 2,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 2
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase E",
+          "minPercentage": 0.0,
+          "maxPercentage": 1.0,
+          "minItems": 0,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 1,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 1
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Abrasive agent",
+          "requiredCategory": "Stabilising agent - oil compatible",
+          "errorMessage": "يجب إضافة مثخّن ومُعلّق للزيوت (مثل Hydrophobic Fumed Silica أو Dextrin Palmitate) في Phase A لمنع ترسّب حبيبات التقشير.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Lipids (oils & butters)",
+          "requiredCategory": "Antioxidant",
+          "errorMessage": "يجب إضافة مضاد أكسدة زيتي في Phase C لحماية الزيوت النباتية من التزنخ.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Abrasive agent",
+          "requiredPhaseName": "Phase D",
+          "errorMessage": "يجب إضافة حبيبات التقشير الناعمة في المرحلة المستقلة Phase D بعد تكوّن الجل الزيتي وتبريده.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Combine Caprylic/Capric Triglycerides and the oil-compatible Stabilising agent in a dry, sanitized beaker (disperse under high shear at room temperature for Hydrophobic Silica, or heat to 85-90°C if using Dextrin Palmitate), then blend in the remaining Phase A Lipids (below 60°C if heated).",
+        "2. Combine Phase B ingredients (Low-HLB Emulsifier and optional Superfatting agent) until uniform, then add slowly to Phase A under steady stirring until clear and homogeneous.",
+        "3. Once cooled below 45°C, add Phase C (Oil-Soluble Antioxidant, optional Fragrance, and optional Mica) and Phase E (optional Oil-Soluble Preservative) and mix well.",
+        "4. Gradually fold in Phase D (fine facial Abrasive agent such as Bamboo Stem Powder) under low shear until evenly suspended with no clumps.",
+        "5. Allow to stabilize for 24 hours to verify particle suspension, then fill into squeeze tubes or wide-orifice pump bottles."
+      ]
+    },
+    {
+      "templateName": "Rich Botanical Hand & Foot Polishing Butter",
+      "category": "Skincare",
+      "formulaType": "Body Scrub (emulsified)",
+      "description": "مقشّر زبدي غني لليدين والقدمين الجافة بقوام كريمي قابل للغرف، يجمع بين الزبدات الطبيعية وحبيبات التقشير القوية مع مستحلب شطف يمنع الانزلاق ويزيل الدهون الزائدة.",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 72.0,
+          "maxPercentage": 86.0,
+          "minItems": 5,
+          "maxItems": 7,
+          "allowedCategories": [
+            {
+              "categoryId": "Non-ionic emulsifier - high HLB",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 4,
+              "maxPercentage": 6,
+              "minPercentagePerItem": 4,
+              "maxPercentagePerItem": 6
+            },
+            {
+              "categoryId": "Consistency factor",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 3,
+              "maxPercentage": 5,
+              "minPercentagePerItem": 3,
+              "maxPercentagePerItem": 5
+            },
+            {
+              "categoryId": "Lipids (oils & butters)",
+              "minItems": 2,
+              "maxItems": 4,
+              "minPercentage": 26,
+              "maxPercentage": 43,
+              "minPercentagePerItem": 3,
+              "maxPercentagePerItem": 25
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Almond oil",
+              "minPercentage": 20,
+              "maxPercentage": 52,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 0.2,
+          "maxPercentage": 1.5,
+          "minItems": 1,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Antioxidant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.2,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 0.5
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 1,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 1
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 12.0,
+          "maxPercentage": 24.0,
+          "minItems": 2,
+          "maxItems": 4,
+          "allowedCategories": [
+            {
+              "categoryId": "Abrasive agent",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 10,
+              "maxPercentage": 16,
+              "minPercentagePerItem": 3,
+              "maxPercentagePerItem": 12
+            },
+            {
+              "categoryId": "Clay or Charcoal",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 2,
+              "maxPercentage": 8,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 6
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 0.8,
+          "maxPercentage": 1.2,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.8,
+              "maxPercentage": 1.2,
+              "minPercentagePerItem": 0.8,
+              "maxPercentagePerItem": 1.2
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Lipids (oils & butters)",
+          "requiredCategory": "Non-ionic emulsifier - high HLB",
+          "errorMessage": "يجب إضافة مستحلب شطف في Phase A لمنع تكوّن طبقة دهنية زلقة أثناء غسل اليدين والقدمين.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Lipids (oils & butters)",
+          "requiredCategory": "Antioxidant",
+          "errorMessage": "يجب إضافة مضاد أكسدة زيتي في Phase B لحماية الزبدات والزيوت الطبيعية.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Preservative",
+          "requiredPhaseName": "Phase D",
+          "errorMessage": "يجب إضافة مادة حافظة قابلة للذوبان في الزيت في Phase D لحماية العبوة من الأيدي المبللة.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Combine Phase A ingredients (Almond oil, additional Lipids/Butters such as Shea Butter and Squalane, Consistency factor wax capped at 3-5%, and Rinse-Off Emulsifier) in a dry beaker and heat to 75°C until completely melted.",
+        "2. Remove from heat and cool to 40-45°C under steady stirring (using brief cold-bath cooling if high Shea Butter is used to avoid graininess) until the lipid base thickens into a soft, opaque butter.",
+        "3. Add Phase B (Oil-Soluble Antioxidant and optional Fragrance/Essential Oils) and Phase D (Oil-Soluble Preservative) and stir until completely homogeneous.",
+        "4. Pre-blend Phase C powders (Physical Abrasive agents such as Pumice/Walnut Shell Powder and texturizing powders/clays/starches) in a dry bowl, then gradually fold into the thickened base until evenly dispersed.",
+        "5. Allow to cool to room temperature while stirring gently to maintain a rich, scoopable buttery consistency, then pack into airtight wide-mouth jars."
+      ]
+    },
+    {
+      "templateName": "Kerato-Soft Buffered Urea Gel-Cream (Cold Process)",
+      "category": "Skincare",
+      "formulaType": "O/W Creme Gel",
+      "description": "جل-كريم مقشّر ومرطّب مكثّف باليوريا (5% – 15%) للقدمين والمناطق الخشنة (تحضير بارد)، مزوّد بنظام بفر يمنع تحلل اليوريا وارتفاع الـ pH مع بوليمرات مقاومة للأملاح.",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 82.0,
+          "maxPercentage": 94.0,
+          "minItems": 3,
+          "maxItems": 7,
+          "allowedCategories": [
+            {
+              "categoryId": "Chelating agent",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.2,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.2
+            },
+            {
+              "categoryId": "Humectant",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 5,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 4
+            },
+            {
+              "categoryId": "Actives",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 1.5,
+              "maxPercentage": 4,
+              "minPercentagePerItem": 1.5,
+              "maxPercentagePerItem": 4
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Water",
+              "minPercentage": 55,
+              "maxPercentage": 87,
+              "isRequired": true,
+              "isQsBase": true
+            },
+            {
+              "ingredientId": "Urea",
+              "minPercentage": 5,
+              "maxPercentage": 15,
+              "isRequired": true,
+              "isQsBase": false
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 4.0,
+          "maxPercentage": 11.5,
+          "minItems": 3,
+          "maxItems": 5,
+          "allowedCategories": [
+            {
+              "categoryId": "Polymeric emulsifier",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 1,
+              "maxPercentage": 2.5,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 2.5
+            },
+            {
+              "categoryId": "Non-ionic emulsifier - high HLB",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 1,
+              "maxPercentage": 3,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 3
+            },
+            {
+              "categoryId": "Lipids (oils & butters)",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 2,
+              "maxPercentage": 6,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 6
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 0.2,
+          "maxPercentage": 3.8,
+          "minItems": 1,
+          "maxItems": 4,
+          "allowedCategories": [
+            {
+              "categoryId": "Added extras/extracts",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 3,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 3
+            },
+            {
+              "categoryId": "Antioxidant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.2,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 0.5
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.3,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.3
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 0.8,
+          "maxPercentage": 1.2,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.8,
+              "maxPercentage": 1.2,
+              "minPercentagePerItem": 0.8,
+              "maxPercentagePerItem": 1.2
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Actives",
+          "requiredCategory": "Polymeric emulsifier",
+          "errorMessage": "استخدم بوليمر استحلاب مقاوم للأملاح (مثل Polyacrylate Crosspolymer-6 أو Simulgel EG مع Triacetin) مع اليوريا ونظام البفر (Sodium Lactate) لتجنب انهيار القوام.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Lipids (oils & butters)",
+          "requiredCategory": "Antioxidant",
+          "errorMessage": "يجب إضافة مضاد أكسدة زيتي في Phase C لحماية الزيوت النباتية من التزنخ.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Preservative",
+          "requiredPhaseName": "Phase D",
+          "errorMessage": "يجب إضافة مادة حافظة واسعة نطاق الـ pH (مثل Phenoxyethanol + EHG) في المرحلة المستقلة Phase D.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Weigh Water at room temperature (20-30°C — do not heat, as heat accelerates Urea hydrolysis) and dissolve Urea, the Phase A Urea-stabilizing buffer (e.g., Sodium Lactate 60% or Triacetin), optional Chelating agent, and Humectants until clear.",
+        "2. In a separate beaker, combine Phase B Lipids, Co-Emulsifier, and the electrolyte-tolerant Polymeric emulsifier until uniformly dispersed.",
+        "3. Slowly add Phase B to Phase A under medium-to-high shear mixing until a smooth, homogeneous creamy gel-emulsion forms.",
+        "4. Add Phase C ingredients (Soothing Botanical Extracts, Oil-Soluble Antioxidant, and optional Fragrance) under low shear until completely uniform.",
+        "5. Add Phase D (Wide-pH Preservative) and mix gently until incorporated.",
+        "6. Check and adjust pH dropwise with Lactic Acid or Citric Acid solution to reach the optimal Urea stability range of 5.5 - 6.2. Re-check pH and viscosity after 24 hours before packaging."
+      ]
+    },
+    {
+      "templateName": "Dual-Crystal Botanical Salt & Sugar Polish",
+      "category": "Organic",
+      "formulaType": "Body Scrub (emulsified)",
+      "description": "مقشّر جسم عضوي مزدوج البلورات (سكر ناعم وملح بحري) في قاعدة زيوت وزبدات نباتية مع مستحلب شطف طبيعي، يزيل الخلايا الميتة ويُشطف بنظافة دون انفصال للزيت.",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 25.0,
+          "maxPercentage": 48.0,
+          "minItems": 3,
+          "maxItems": 6,
+          "allowedCategories": [
+            {
+              "categoryId": "Non-ionic emulsifier - high HLB",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 3,
+              "maxPercentage": 6,
+              "minPercentagePerItem": 3,
+              "maxPercentagePerItem": 6
+            },
+            {
+              "categoryId": "Consistency factor",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 6,
+              "maxPercentage": 14,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 10
+            },
+            {
+              "categoryId": "Lipids (oils & butters)",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 12,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 10
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Sunflower oil",
+              "minPercentage": 14,
+              "maxPercentage": 38,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 0.3,
+          "maxPercentage": 1.3,
+          "minItems": 1,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Antioxidant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.3,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.3,
+              "maxPercentagePerItem": 0.5
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 0.8,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 0.6
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 50.0,
+          "maxPercentage": 72.0,
+          "minItems": 2,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Abrasive agent",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 2,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 2
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Sugar (Sucrose)",
+              "minPercentage": 20,
+              "maxPercentage": 38,
+              "isRequired": true,
+              "isQsBase": false
+            },
+            {
+              "ingredientId": "Sea Salt (Sodium Chloride)",
+              "minPercentage": 20,
+              "maxPercentage": 35,
+              "isRequired": true,
+              "isQsBase": false
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 0.8,
+          "maxPercentage": 1.2,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.8,
+              "maxPercentage": 1.2,
+              "minPercentagePerItem": 0.8,
+              "maxPercentagePerItem": 1.2
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Lipids (oils & butters)",
+          "requiredCategory": "Antioxidant",
+          "errorMessage": "يجب إضافة مضاد أكسدة طبيعي (Mixed Tocopherols) في Phase B لحماية زيت عباد الشمس والزيوت العضوية من التزنخ.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Non-ionic emulsifier - high HLB",
+          "requiredCategory": "Consistency factor",
+          "errorMessage": "يجب إضافة شمع أو زبدة نباتية في Phase A لتعليق بلورات السكر والملح ومنع طفو الزيت.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Preservative",
+          "requiredPhaseName": "Phase D",
+          "errorMessage": "يجب إضافة حافظة طبيعية قابلة للذوبان في الزيت في المرحلة المستقلة Phase D ضد تلوث الأيدي المبللة.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Combine Phase A ingredients (Organic Sunflower oil, optional additional Lipids, Consistency factor butters/waxes, and natural Rinse-Off Emulsifier) in a dry beaker and heat to 75°C until completely melted.",
+        "2. Remove from heat and cool to 35-40°C while stirring periodically until the lipid base turns opaque and begins to thicken.",
+        "3. Add Phase B (Natural Antioxidant and Essential Oils) and Phase D (Oil-Soluble Natural Preservative) and mix until homogeneous.",
+        "4. Pre-blend Phase C (Granulated Sugar, Fine Sea Salt, and optional botanical abrasive powder) in a dry bowl, then fold gradually into the thickened base until all crystals are evenly coated.",
+        "5. Allow to rest 2-4 hours at room temperature to confirm no oil separation occurs, then package into airtight wide-mouth jars."
+      ]
+    },
+    {
+      "templateName": "Enzymatic Glycol-Gel Warming Sugar Polish",
+      "category": "Skincare",
+      "formulaType": "Gel - Oil Free",
+      "description": "مقشّر وجه وجسم بجل جليكولي دافئ ومرطّب يجمع بين التقشير الإنزيمي (مستخلص تخمير اليقطين أو الفواكه التجميلي) وحبيبات السكر الدقيقة، بقاعدة منخفضة الماء تحافظ على ثبات البلورات.",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 55.0,
+          "maxPercentage": 80.0,
+          "minItems": 3,
+          "maxItems": 4,
+          "allowedCategories": [
+            {
+              "categoryId": "Humectant",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 15,
+              "maxPercentage": 35,
+              "minPercentagePerItem": 10,
+              "maxPercentagePerItem": 35
+            },
+            {
+              "categoryId": "Gum/Polymer",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.8,
+              "maxPercentage": 2.5,
+              "minPercentagePerItem": 0.8,
+              "maxPercentagePerItem": 2.5
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Glycerin",
+              "minPercentage": 20,
+              "maxPercentage": 64,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 1.0,
+          "maxPercentage": 7.9,
+          "minItems": 1,
+          "maxItems": 6,
+          "allowedCategories": [
+            {
+              "categoryId": "Actives",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 1,
+              "maxPercentage": 4,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 4
+            },
+            {
+              "categoryId": "Added extras/extracts",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 2,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 2
+            },
+            {
+              "categoryId": "Solubiliser",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 1.5,
+              "minPercentagePerItem": 0.3,
+              "maxPercentagePerItem": 1.5
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.4,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 0.4
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 18.0,
+          "maxPercentage": 35.0,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Abrasive agent",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 18,
+              "maxPercentage": 35,
+              "minPercentagePerItem": 18,
+              "maxPercentagePerItem": 35
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 0.8,
+          "maxPercentage": 1.2,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.8,
+              "maxPercentage": 1.2,
+              "minPercentagePerItem": 0.8,
+              "maxPercentagePerItem": 1.2
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Essential oil/Fragrance",
+          "requiredCategory": "Solubiliser",
+          "errorMessage": "يجب إضافة مذيب (Solubiliser) في Phase B عند استخدام العطر لمنع انفصاله عن الجل الجليكولي.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Abrasive agent",
+          "requiredPhaseName": "Phase C",
+          "errorMessage": "يجب إضافة بلورات السكر الناعم في المرحلة المستقلة Phase C بعد اكتمال تثخين الجل الجليكولي.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Preservative",
+          "requiredPhaseName": "Phase D",
+          "errorMessage": "يجب إضافة المادة الحافظة في المرحلة المستقلة Phase D لحماية القاعدة الجليكولية والمستخلصات الإنزيمية.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Combine Glycerin and secondary Phase A Humectants (e.g., Propanediol or Butylene Glycol) in a dry beaker, then sprinkle in the glycol-compatible Gum/Polymer (e.g., Polyacrylate Crosspolymer-6, Hydroxypropylcellulose, or Fumed Silica) under high shear for 5-10 minutes until thickened.",
+        "2. Add Phase B Enzymatic/Ferment Actives (e.g., Lactobacillus/Pumpkin Fruit Ferment Filtrate) and glycerin-based Botanical Extracts one by one and mix well. If using Fragrance, pre-mix it with the Solubiliser until clear before adding.",
+        "3. Add Phase D (Preservative) under low shear until completely incorporated.",
+        "4. Gradually fold Phase C (Fine Granulated Sugar) into the thickened gel base under low shear to avoid trapping air bubbles.",
+        "5. Verify crystal suspension and absence of dissolution after 24 hours, then package into airtight jars or wide-orifice tubes."
+      ]
+    },
+    {
+      "templateName": "Triple-Butter Botanical Exfoliating Soap Bar (Melt & Pour)",
+      "category": "Skincare",
+      "formulaType": "Melt & Pour Soap Bar",
+      "description": "صابونة تقشير وتنظيف غنية بالزبدات الثلاثية (Melt & Pour) مدعّمة بسرفكتانت لطيف لتعزيز الرغوة الكريمية وحبيبات تقشير معلّقة بانتظام دون ترسّب.",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 84.5,
+          "maxPercentage": 98.0,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [],
+          "ingredients": [
+            {
+              "ingredientId": "Butter Suspension Melt & Pour Soap Base",
+              "minPercentage": 84.5,
+              "maxPercentage": 98,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 1.0,
+          "maxPercentage": 9.0,
+          "minItems": 1,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Anionic (primary) surfactant",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 5,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 5
+            },
+            {
+              "categoryId": "Humectant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 1,
+              "maxPercentage": 3,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 3
+            },
+            {
+              "categoryId": "Lipids (oils & butters)",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 2,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 2
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 0.0,
+          "maxPercentage": 2.5,
+          "minItems": 0,
+          "maxItems": 2,
+          "allowedCategories": [
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 2,
+              "minPercentagePerItem": 0.3,
+              "maxPercentagePerItem": 2
+            },
+            {
+              "categoryId": "Shimmery mica",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.5
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 1.0,
+          "maxPercentage": 4.0,
+          "minItems": 1,
+          "maxItems": 2,
+          "allowedCategories": [
+            {
+              "categoryId": "Abrasive agent",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 1,
+              "maxPercentage": 4,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 3
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Anionic (primary) surfactant",
+          "requiredCategory": "Humectant",
+          "errorMessage": "يجب تشتيت السرفكتانت البودرة (مثل SCI) في الجلسرين (Humectant) داخل Phase B قبل إضافته لقاعدة الصابون لتجنب التكتل.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Essential oil/Fragrance",
+          "requiredPhaseName": "Phase C",
+          "errorMessage": "يجب إضافة العطر في Phase C بعد انخفاض حرارة قاعدة الصابون تحت 60 درجة مئوية لمنع تطايره.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Abrasive agent",
+          "requiredPhaseName": "Phase D",
+          "errorMessage": "يجب إضافة حبيبات التقشير في Phase D عند درجة الصب (55-58°C) لمنع ترسّبها في قاع القالب.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Cut Phase A (Butter Suspension Melt & Pour Soap Base) into uniform cubes and melt gently in a covered water bath at 65-70°C (149-158°F), avoiding boiling or vigorous stirring.",
+        "2. Combine Phase B (pre-slurry any powdered mild Co-Surfactant like SCI in the Humectant/Glycerin and optional Lipid until smooth), warm slightly, and fold gently into melted Phase A until completely homogeneous.",
+        "3. Remove from heat and allow to cool to 55-60°C, then stir in Phase C (Soap-Safe Fragrance/Essential Oil and pre-dispersed Shimmery mica).",
+        "4. Once the soap reaches a thicker pouring consistency (55-58°C), fold in Phase D (Abrasive agents such as Fine Pumice and Walnut Shell Powder) slowly until evenly suspended.",
+        "5. Pour immediately into silicone molds, lightly spritz the surface with 70% isopropyl alcohol to remove surface bubbles, and allow to harden completely for 4-6 hours before unmolding and wrapping."
+      ]
+    },
+    {
+      "templateName": "Detoxifying Whipped Cream Scalp Polish",
+      "category": "Haircare",
+      "formulaType": "Creme Cleanser (Scrub)",
+      "description": "مقشّر كريمي رغوي لتنظيف وتنقية فروة الرأس من التراكمات والقشرة، يجمع بين التقشير البلوري اللطيف وأحماض الفواكه والمرطبات، مضبوط على pH متوازن للفروة (4.8 – 5.5) وسهل الشطف.",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 10.0,
+          "maxPercentage": 26.0,
+          "minItems": 1,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Water alternatives",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 8,
+              "minPercentagePerItem": 0,
+              "maxPercentagePerItem": 8
+            },
+            {
+              "categoryId": "Chelating agent",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.2,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.2
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Water",
+              "minPercentage": 10,
+              "maxPercentage": 26,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 8.2,
+          "maxPercentage": 15.5,
+          "minItems": 3,
+          "maxItems": 5,
+          "allowedCategories": [
+            {
+              "categoryId": "Humectant",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 4,
+              "maxPercentage": 7,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 6
+            },
+            {
+              "categoryId": "Gum/Polymer",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.2,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 0.5
+            },
+            {
+              "categoryId": "Amphoteric (secondary) surfactant",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 4,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 4
+            },
+            {
+              "categoryId": "Non-ionic (tertiary) surfactant/mildness additive",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 4,
+              "maxPercentage": 6,
+              "minPercentagePerItem": 4,
+              "maxPercentagePerItem": 6
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 10.0,
+          "maxPercentage": 15.0,
+          "minItems": 3,
+          "maxItems": 5,
+          "allowedCategories": [
+            {
+              "categoryId": "Non-ionic emulsifier - high HLB",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 4,
+              "maxPercentage": 5,
+              "minPercentagePerItem": 4,
+              "maxPercentagePerItem": 5
+            },
+            {
+              "categoryId": "Consistency factor",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 2,
+              "maxPercentage": 4,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 4
+            },
+            {
+              "categoryId": "Lipids (oils & butters)",
+              "minItems": 1,
+              "maxItems": 3,
+              "minPercentage": 4,
+              "maxPercentage": 6,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 4
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 1.2,
+          "maxPercentage": 5.1,
+          "minItems": 2,
+          "maxItems": 5,
+          "allowedCategories": [
+            {
+              "categoryId": "Actives",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 1,
+              "maxPercentage": 3,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 2
+            },
+            {
+              "categoryId": "Added extras/extracts",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 2,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 2
+            },
+            {
+              "categoryId": "Antioxidant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.2,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 0.5
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.6,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 0.6
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase E",
+          "minPercentage": 54.0,
+          "maxPercentage": 60.0,
+          "minItems": 1,
+          "maxItems": 2,
+          "allowedCategories": [
+            {
+              "categoryId": "Abrasive agent",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 54,
+              "maxPercentage": 60,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 59
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase F",
+          "minPercentage": 0.8,
+          "maxPercentage": 1.2,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.8,
+              "maxPercentage": 1.2,
+              "minPercentagePerItem": 0.8,
+              "maxPercentagePerItem": 1.2
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Abrasive agent",
+          "requiredPhaseName": "Phase E",
+          "errorMessage": "يجب إضافة بلورات التقشير (السكر أو الملح الناعم) في المرحلة المستقلة Phase E بعد تبريد القاعدة الكريمية تماماً لتقليل ذوبانها.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Preservative",
+          "requiredPhaseName": "Phase F",
+          "errorMessage": "يجب إضافة المادة الحافظة واسعة الطيف في المرحلة المستقلة Phase F لحماية التركيبة المائية داخل عبوة الاستحمام.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Lipids (oils & butters)",
+          "requiredCategory": "Antioxidant",
+          "errorMessage": "يجب إضافة مضاد أكسدة في Phase D لحماية زيوت الفروة النباتية.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Measure out Phase A (Water, optional Water alternatives, and Chelating agent) in a sanitized main beaker.",
+        "2. Pre-disperse the acid-tolerant Gum/Polymer (e.g., Xanthan Gum or Guar HPTC) in the Humectant, add to Phase A until hydrated, then gently stir in the Phase B mild Surfactants (avoiding foam) and heat Phase A/B to 70°C.",
+        "3. Combine Phase C (Non-ionic Emulsifier, Consistency factor, and Light Scalp Lipids) in a separate beaker and heat to 70°C until completely melted.",
+        "4. Slowly pour Phase C into Phase A/B under steady stirring (avoiding excessive aeration) until a smooth, thick cream emulsion forms.",
+        "5. Cool to below 40°C under low shear, then add Phase D (Scalp Actives/AHA Extracts, Antioxidant, and optional Essential Oils) and Phase F (Preservative), mixing gently until homogeneous.",
+        "6. Check and adjust pH of the cream base to 4.8 - 5.5 using Citric Acid solution before adding exfoliating crystals.",
+        "7. Allow the cream base to cool to room temperature (<28°C), then gradually fold in Phase E (Cane Sugar or Fine Sea Salt crystals) until evenly whipped, and pack into wide-mouth airtight jars."
+      ]
+    },
+    {
+      "templateName": "Botanical Bead Suspending Body Wash",
+      "category": "Skincare",
+      "formulaType": "Body scrub (foaming)",
+      "description": "غسول جسم رغوي مقشّر لطيف خالٍ من السلفات مع حبيبات شمعية نباتية (مثل شمع الأرز أو الجوجوبا) معلّقة بثبات تام باستخدام بوليمر تعليق يمنع طفوها أو ترسّبها.",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 45.0,
+          "maxPercentage": 79.0,
+          "minItems": 2,
+          "maxItems": 7,
+          "allowedCategories": [
+            {
+              "categoryId": "Water alternatives",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 15,
+              "minPercentagePerItem": 0,
+              "maxPercentagePerItem": 15
+            },
+            {
+              "categoryId": "Polyquaternium agent",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 2,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 2
+            },
+            {
+              "categoryId": "Chelating agent",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.1,
+              "maxPercentage": 0.2,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 0.2
+            },
+            {
+              "categoryId": "Actives",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 2,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 2
+            },
+            {
+              "categoryId": "Added extras/extracts",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 3,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 3
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Water",
+              "minPercentage": 35,
+              "maxPercentage": 79,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 14.0,
+          "maxPercentage": 34.0,
+          "minItems": 2,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Anionic (primary) surfactant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 8,
+              "maxPercentage": 20,
+              "minPercentagePerItem": 8,
+              "maxPercentagePerItem": 20
+            },
+            {
+              "categoryId": "Amphoteric (secondary) surfactant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 6,
+              "maxPercentage": 12,
+              "minPercentagePerItem": 6,
+              "maxPercentagePerItem": 12
+            },
+            {
+              "categoryId": "Non-ionic (tertiary) surfactant/mildness additive",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 6,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 6
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 1.5,
+          "maxPercentage": 5.2,
+          "minItems": 1,
+          "maxItems": 6,
+          "allowedCategories": [
+            {
+              "categoryId": "Superfatting agent",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 1.5,
+              "maxPercentage": 4,
+              "minPercentagePerItem": 1.5,
+              "maxPercentagePerItem": 4
+            },
+            {
+              "categoryId": "Lipids (oils & butters)",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 0.5
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 3,
+              "minPercentage": 0,
+              "maxPercentage": 1,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 1
+            },
+            {
+              "categoryId": "Antioxidant",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.2,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.2
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 4.8,
+          "maxPercentage": 10.5,
+          "minItems": 2,
+          "maxItems": 2,
+          "allowedCategories": [
+            {
+              "categoryId": "Humectant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 4,
+              "maxPercentage": 8,
+              "minPercentagePerItem": 4,
+              "maxPercentagePerItem": 8
+            },
+            {
+              "categoryId": "Gum/Polymer",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.8,
+              "maxPercentage": 2.5,
+              "minPercentagePerItem": 0.8,
+              "maxPercentagePerItem": 2.5
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase E",
+          "minPercentage": 1.0,
+          "maxPercentage": 4.0,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Abrasive agent",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 1,
+              "maxPercentage": 4,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 4
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase F",
+          "minPercentage": 0.6,
+          "maxPercentage": 1.5,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.6,
+              "maxPercentage": 1.5,
+              "minPercentagePerItem": 0.6,
+              "maxPercentagePerItem": 1.5
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Abrasive agent",
+          "requiredCategory": "Gum/Polymer",
+          "errorMessage": "يجب إضافة بوليمر أو صمغ تعليق في Phase D بقدرة Yield Value كافية لمنع طفو أو ترسّب حبيبات التقشير الشمعية.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Essential oil/Fragrance",
+          "requiredCategory": "Superfatting agent",
+          "errorMessage": "يجب خلط العطر مع عامل التلطيف/المذيب (Superfatting agent) في Phase C قبل إضافته للغسول.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Abrasive agent",
+          "requiredPhaseName": "Phase E",
+          "errorMessage": "يجب إضافة حبيبات التقشير الشمعية في المرحلة المستقلة Phase E بعد ضبط اللزوجة.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Preservative",
+          "requiredPhaseName": "Phase F",
+          "errorMessage": "يجب إضافة المادة الحافظة في المرحلة المستقلة Phase F.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Combine Phase A ingredients (Water, optional Water alternatives, Chelating agent, and optional Polyquaternium/Actives/Extracts) and stir under low shear until homogeneous.",
+        "2. Combine Phase B surfactants and add slowly to Phase A under low shear, taking care not to introduce excessive air or foam.",
+        "3. Combine Phase C ingredients (Superfatting agent, optional Lipid, Essential oil/Fragrance, and Antioxidant) until clear, then add slowly to Phase A/B under low shear until homogeneous.",
+        "4. Combine Phase D (pre-slurry the suspending Gum/Polymer in the Humectant until lump-free), then add slowly to Phase A/B/C under low shear until thickened and uniform.",
+        "5. Add Phase E (Soft Wax Exfoliating Beads such as Rice Bran or Jojoba Beads) and stir gently under low shear until evenly suspended.",
+        "6. Add Phase F (Preservative) and stir gently under low shear until fully incorporated.",
+        "7. Check and adjust pH to 4.8 - 5.3. Allow trapped air/foam to settle completely before pouring into clear wide-orifice bottles or lotion pumps."
+      ]
+    },
+    {
+      "templateName": "Barrier-Care Botanical Bead Facial Cleansing Gel",
+      "category": "Skincare",
+      "formulaType": "Face scrub (foaming)",
+      "description": "جل غسول ومقشّر لطيف للوجه يحافظ على حاجز البشرة، يجمع بين مرطبات الـ NMF (مثل Sodium PCA) وحبيبات الجوجوبا الناعمة ونسبة خفيفة من أحماض الفواكه عند pH متوازن (4.5 – 5.2).",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 68.0,
+          "maxPercentage": 88.0,
+          "minItems": 4,
+          "maxItems": 8,
+          "allowedCategories": [
+            {
+              "categoryId": "Water alternatives",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 10,
+              "minPercentagePerItem": 0,
+              "maxPercentagePerItem": 10
+            },
+            {
+              "categoryId": "Chelating agent",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.1,
+              "maxPercentage": 0.2,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 0.2
+            },
+            {
+              "categoryId": "Actives",
+              "minItems": 1,
+              "maxItems": 3,
+              "minPercentage": 1,
+              "maxPercentage": 5,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 3
+            },
+            {
+              "categoryId": "Added extras/extracts",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 1,
+              "maxPercentage": 4,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 3
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Water",
+              "minPercentage": 55,
+              "maxPercentage": 86,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 4.0,
+          "maxPercentage": 12.0,
+          "minItems": 1,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Anionic (primary) surfactant",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 4,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 4
+            },
+            {
+              "categoryId": "Amphoteric (secondary) surfactant",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 4,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 4
+            },
+            {
+              "categoryId": "Non-ionic (tertiary) surfactant/mildness additive",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 4,
+              "maxPercentage": 6,
+              "minPercentagePerItem": 4,
+              "maxPercentagePerItem": 6
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 1.0,
+          "maxPercentage": 3.0,
+          "minItems": 1,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Superfatting agent",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 1,
+              "maxPercentage": 2.5,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 2.5
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.3,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.3
+            },
+            {
+              "categoryId": "Antioxidant",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.2,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.2
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 3.8,
+          "maxPercentage": 9.5,
+          "minItems": 2,
+          "maxItems": 2,
+          "allowedCategories": [
+            {
+              "categoryId": "Humectant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 3,
+              "maxPercentage": 7,
+              "minPercentagePerItem": 3,
+              "maxPercentagePerItem": 7
+            },
+            {
+              "categoryId": "Gum/Polymer",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.8,
+              "maxPercentage": 2.5,
+              "minPercentagePerItem": 0.8,
+              "maxPercentagePerItem": 2.5
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase E",
+          "minPercentage": 1.0,
+          "maxPercentage": 3.0,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Abrasive agent",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 1,
+              "maxPercentage": 3,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 3
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase F",
+          "minPercentage": 0.8,
+          "maxPercentage": 1.5,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.8,
+              "maxPercentage": 1.5,
+              "minPercentagePerItem": 0.8,
+              "maxPercentagePerItem": 1.5
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Abrasive agent",
+          "requiredCategory": "Gum/Polymer",
+          "errorMessage": "يجب إضافة بوليمر تعليق مقاوم للأملاح والأحماض (مثل Polyacrylate Crosspolymer-6 أو Xanthan Gum) في Phase D لتعليق حبيبات الجوجوبا.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Essential oil/Fragrance",
+          "requiredCategory": "Superfatting agent",
+          "errorMessage": "يجب خلط العطر مع عامل التلطيف/المذيب في Phase C لمنع تعكير الجل.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Abrasive agent",
+          "requiredPhaseName": "Phase E",
+          "errorMessage": "يجب إضافة حبيبات الجوجوبا الشمعية في المرحلة المستقلة Phase E بعد تكوين الجل.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Preservative",
+          "requiredPhaseName": "Phase F",
+          "errorMessage": "يجب إضافة المادة الحافظة واسعة الطيف في المرحلة المستقلة Phase F لحماية المستخلصات النباتية.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Combine Phase A ingredients (Water, optional Water alternatives, Chelating agent, NMF/Mild AHA Actives such as Sodium PCA and 0.5% Glycolic Acid, and Botanical Barrier Extracts) under low shear until completely dissolved.",
+        "2. Combine Phase B mild Surfactants (e.g., Decyl Glucoside) and add slowly to Phase A under low shear without generating excessive foam.",
+        "3. Combine Phase C (Superfatting agent such as PEG-7 Glyceryl Cocoate, optional Fragrance, and optional Antioxidant) until clear, then add slowly to Phase A/B under low shear.",
+        "4. Combine Phase D (pre-disperse the acid- and electrolyte-tolerant Gum/Polymer such as Polyacrylate Crosspolymer-6 or Xanthan Gum in the Humectant), then add to Phase A/B/C and stir until thickened and homogeneous.",
+        "5. Fold in Phase E (Soft Wax Exfoliating Beads such as Jojoba/Castor Beads) slowly under low shear until evenly suspended.",
+        "6. Add Phase F (Preservative) and stir gently until uniform.",
+        "7. Check and adjust pH to 4.5 - 5.2. Allow foam to settle completely before packing into clear squeeze tubes or pump bottles."
+      ]
+    },
+    {
+      "templateName": "Botanical Kaolin Polish & Detox Clay Mask",
+      "category": "Skincare",
+      "formulaType": "Clay/Charcoal Mask",
+      "description": "ماسك طمي كريمي مقشّر ومنقّي للمسام يجمع بين طمي الكاولين وحبيبات البامبو والجوز الناعمة والزيوت المغذية ومستخلصات البروبيوتيك، بثبات عالٍ يمنع الجفاف أو الفصل داخل العبوة.",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 45.0,
+          "maxPercentage": 68.0,
+          "minItems": 2,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Water alternatives",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 10,
+              "minPercentagePerItem": 0,
+              "maxPercentagePerItem": 10
+            },
+            {
+              "categoryId": "Chelating agent",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.1,
+              "maxPercentage": 0.2,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 0.2
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Water",
+              "minPercentage": 40,
+              "maxPercentage": 68,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 3.2,
+          "maxPercentage": 7.0,
+          "minItems": 2,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Humectant",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 3,
+              "maxPercentage": 6.5,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 5
+            },
+            {
+              "categoryId": "Gum/Polymer",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.2,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 0.5
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 16.0,
+          "maxPercentage": 28.0,
+          "minItems": 3,
+          "maxItems": 6,
+          "allowedCategories": [
+            {
+              "categoryId": "Anionic emulsifier",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 1.5,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 1.5
+            },
+            {
+              "categoryId": "Non-ionic emulsifier - high HLB",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 4,
+              "maxPercentage": 6,
+              "minPercentagePerItem": 4,
+              "maxPercentagePerItem": 6
+            },
+            {
+              "categoryId": "Consistency factor",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 2,
+              "maxPercentage": 4,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 4
+            },
+            {
+              "categoryId": "Lipids (oils & butters)",
+              "minItems": 1,
+              "maxItems": 3,
+              "minPercentage": 10,
+              "maxPercentage": 18,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 12
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 6.2,
+          "maxPercentage": 19.9,
+          "minItems": 3,
+          "maxItems": 8,
+          "allowedCategories": [
+            {
+              "categoryId": "Clay or Charcoal",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 5,
+              "maxPercentage": 10,
+              "minPercentagePerItem": 5,
+              "maxPercentagePerItem": 10
+            },
+            {
+              "categoryId": "Abrasive agent",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 1,
+              "maxPercentage": 5,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 4
+            },
+            {
+              "categoryId": "Actives",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 2,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 2
+            },
+            {
+              "categoryId": "Added extras/extracts",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 3,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 3
+            },
+            {
+              "categoryId": "Antioxidant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.2,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.2,
+              "maxPercentagePerItem": 0.5
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.4,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 0.4
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase E",
+          "minPercentage": 1.0,
+          "maxPercentage": 1.5,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 1,
+              "maxPercentage": 1.5,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 1.5
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Clay or Charcoal",
+          "requiredCategory": "Chelating agent",
+          "errorMessage": "الطمي التجميلي يحتوي على أيونات معدنية تضعف الحفظ؛ يجب إضافة عامل تمخلب في Phase A مع حافظة قوية في Phase E.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Lipids (oils & butters)",
+          "requiredCategory": "Antioxidant",
+          "errorMessage": "يجب إضافة مضاد أكسدة زيتي في Phase D لحماية الزيوت الحساسة مثل Rosehip Oil.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Preservative",
+          "requiredPhaseName": "Phase E",
+          "errorMessage": "يجب إضافة المادة الحافظة واسعة الطيف في المرحلة المستقلة Phase E تحت 40 درجة مئوية.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Measure out Phase A (Water, optional Water alternatives, and Chelating agent) in a sanitized main beaker.",
+        "2. Combine Phase B (Humectant and Gum/Polymer) into a smooth slurry, add to Phase A, and stir until a uniform gel forms.",
+        "3. Heat Phase A/B to 75°C. Combine Phase C (Emulsifiers, Consistency factor, and heat-stable Lipids; hold back delicate high-PUFA oils like Rosehip Oil for cool-down if desired) in a separate beaker and heat to 75°C until melted.",
+        "4. Add Phase C to Phase A/B under high-shear homogenizing for 2-3 minutes until a smooth, glossy emulsion forms.",
+        "5. Cool the emulsion under low shear to below 40°C, then incorporate Phase D ingredients (any held-back delicate oils, Antioxidant, probiotic/botanical Extracts, optional Fragrance, followed by sifting in Kaolin Clay and fine Abrasive agents such as Bamboo/Walnut powder) until lump-free.",
+        "6. Add Phase E (Broad-Spectrum Preservative) under low shear and mix thoroughly.",
+        "7. Cool to below 25°C and check/adjust pH to 5.0 - 5.5 (clays tend to shift pH upward). Cover and allow to thicken overnight, re-check pH, give a final stir, and pack into airtight jars."
+      ]
+    },
+    {
+      "templateName": "Oil-Free Botanical Gel Scalp Sugar Polish",
+      "category": "Haircare",
+      "formulaType": "Gel - Oil Free",
+      "description": "مقشّر جل جليكولي خالٍ من الزيوت لتنظيف فروة الرأس الدهنية والمقشرة دون إثقال الشعر، مع مستخلصات نباتية مهدئة ومساعد شطف يضمن إزالة السكر والجلسرين بنظافة تامة.",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 61.0,
+          "maxPercentage": 81.5,
+          "minItems": 3,
+          "maxItems": 4,
+          "allowedCategories": [
+            {
+              "categoryId": "Humectant",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 15,
+              "maxPercentage": 35,
+              "minPercentagePerItem": 10,
+              "maxPercentagePerItem": 35
+            },
+            {
+              "categoryId": "Gum/Polymer",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 1,
+              "maxPercentage": 2.5,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 2.5
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Glycerin",
+              "minPercentage": 23,
+              "maxPercentage": 66,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 2.0,
+          "maxPercentage": 7.5,
+          "minItems": 2,
+          "maxItems": 5,
+          "allowedCategories": [
+            {
+              "categoryId": "Added extras/extracts",
+              "minItems": 1,
+              "maxItems": 2,
+              "minPercentage": 1,
+              "maxPercentage": 4,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 3
+            },
+            {
+              "categoryId": "Superfatting agent",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 1,
+              "maxPercentage": 3,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 3
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 0.5,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 0.4
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 15.0,
+          "maxPercentage": 30.0,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Abrasive agent",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 15,
+              "maxPercentage": 30,
+              "minPercentagePerItem": 15,
+              "maxPercentagePerItem": 30
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 0.8,
+          "maxPercentage": 1.2,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.8,
+              "maxPercentage": 1.2,
+              "minPercentagePerItem": 0.8,
+              "maxPercentagePerItem": 1.2
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Essential oil/Fragrance",
+          "requiredCategory": "Superfatting agent",
+          "errorMessage": "يجب إضافة مذيب/مساعد شطف (Superfatting agent مثل PEG-7 Glyceryl Cocoate) في Phase B لإذابة زيوت الفروة العطرية وتسهيل الشطف من الجذور.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Abrasive agent",
+          "requiredPhaseName": "Phase C",
+          "errorMessage": "يجب إضافة بلورات السكر الناعم في المرحلة المستقلة Phase C بعد اكتمال تكوين الجل الجليكولي.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Preservative",
+          "requiredPhaseName": "Phase D",
+          "errorMessage": "يجب إضافة المادة الحافظة في المرحلة المستقلة Phase D لحماية القاعدة الجليكولية ومستخلصات الفروة.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Combine Glycerin and secondary Phase A Humectants (e.g., Propanediol or Butylene Glycol) in a dry beaker, then disperse the glycol-compatible Gum/Polymer (e.g., Polyacrylate Crosspolymer-6, Hydroxypropylcellulose, or Fumed Silica — avoid standard Carbomer 940) under high shear for 5-10 minutes until thickened.",
+        "2. Pre-mix the Phase B Superfatting agent/rinse-aid with any Scalp Essential Oils (e.g., Tea Tree or Peppermint Oil) until clear, then add along with the glycerin-based Scalp Extracts (e.g., Bamboo or Rosemary Extract) to Phase A and mix until homogeneous.",
+        "3. Add Phase D (Preservative) under low shear until thoroughly incorporated.",
+        "4. Gradually fold Phase C (Fine Granulated Sugar) into the thickened gel base under low shear to minimize air bubbles.",
+        "5. Confirm crystal suspension stability after 24 hours, then pack into wide-nozzle scalp applicator tubes or airtight jars."
+      ]
+    },
+    {
+      "templateName": "Cooling Volcanic Pumice Foaming Facial Polish",
+      "category": "Skincare",
+      "formulaType": "Face scrub (foaming)",
+      "description": "غسول وجه رغوي مقشّر ومنعش ببودرة الخفاف البركاني فائقة النعومة وخلاصة النعناع والمستخلصات القابضة، مصمّم ببوليمر تعليق يمنع ترسّب الحبيبات المعدنية عند pH متوازن (5.0 – 5.5).",
+      "activeStatus": true,
+      "isFreeTrial": false,
+      "packageId": "REPLACE_WITH_PACKAGE_ID",
+      "createdBy": "REPLACE_WITH_USER_ID",
+      "phases": [
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase A",
+          "minPercentage": 51.0,
+          "maxPercentage": 79.0,
+          "minItems": 2,
+          "maxItems": 6,
+          "allowedCategories": [
+            {
+              "categoryId": "Water alternatives",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 10,
+              "minPercentagePerItem": 0,
+              "maxPercentagePerItem": 10
+            },
+            {
+              "categoryId": "Chelating agent",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.1,
+              "maxPercentage": 0.2,
+              "minPercentagePerItem": 0.1,
+              "maxPercentagePerItem": 0.2
+            },
+            {
+              "categoryId": "Actives",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 2,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 2
+            },
+            {
+              "categoryId": "Added extras/extracts",
+              "minItems": 0,
+              "maxItems": 2,
+              "minPercentage": 0,
+              "maxPercentage": 4,
+              "minPercentagePerItem": 0.5,
+              "maxPercentagePerItem": 3
+            }
+          ],
+          "ingredients": [
+            {
+              "ingredientId": "Water",
+              "minPercentage": 40,
+              "maxPercentage": 79,
+              "isRequired": true,
+              "isQsBase": true
+            }
+          ]
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase B",
+          "minPercentage": 15.0,
+          "maxPercentage": 30.0,
+          "minItems": 2,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Anionic (primary) surfactant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 12,
+              "maxPercentage": 22,
+              "minPercentagePerItem": 12,
+              "maxPercentagePerItem": 22
+            },
+            {
+              "categoryId": "Amphoteric (secondary) surfactant",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 6,
+              "minPercentagePerItem": 2,
+              "maxPercentagePerItem": 6
+            },
+            {
+              "categoryId": "Non-ionic (tertiary) surfactant/mildness additive",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 3,
+              "maxPercentage": 6,
+              "minPercentagePerItem": 3,
+              "maxPercentagePerItem": 6
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase C",
+          "minPercentage": 1.0,
+          "maxPercentage": 3.4,
+          "minItems": 1,
+          "maxItems": 3,
+          "allowedCategories": [
+            {
+              "categoryId": "Superfatting agent",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 1,
+              "maxPercentage": 3,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 3
+            },
+            {
+              "categoryId": "Essential oil/Fragrance",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.2,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.2
+            },
+            {
+              "categoryId": "Antioxidant",
+              "minItems": 0,
+              "maxItems": 1,
+              "minPercentage": 0,
+              "maxPercentage": 0.2,
+              "minPercentagePerItem": 0.05,
+              "maxPercentagePerItem": 0.2
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase D",
+          "minPercentage": 3.8,
+          "maxPercentage": 9.5,
+          "minItems": 2,
+          "maxItems": 2,
+          "allowedCategories": [
+            {
+              "categoryId": "Humectant",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 3,
+              "maxPercentage": 7,
+              "minPercentagePerItem": 3,
+              "maxPercentagePerItem": 7
+            },
+            {
+              "categoryId": "Gum/Polymer",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.8,
+              "maxPercentage": 2.5,
+              "minPercentagePerItem": 0.8,
+              "maxPercentagePerItem": 2.5
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase E",
+          "minPercentage": 1.0,
+          "maxPercentage": 3.0,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Abrasive agent",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 1,
+              "maxPercentage": 3,
+              "minPercentagePerItem": 1,
+              "maxPercentagePerItem": 3
+            }
+          ],
+          "ingredients": []
+        },
+        {
+          "phaseId": "REPLACE_WITH_PHASE_ID_OR_REMOVE",
+          "phaseName": "Phase F",
+          "minPercentage": 0.8,
+          "maxPercentage": 1.5,
+          "minItems": 1,
+          "maxItems": 1,
+          "allowedCategories": [
+            {
+              "categoryId": "Preservative",
+              "minItems": 1,
+              "maxItems": 1,
+              "minPercentage": 0.8,
+              "maxPercentage": 1.5,
+              "minPercentagePerItem": 0.8,
+              "maxPercentagePerItem": 1.5
+            }
+          ],
+          "ingredients": []
+        }
+      ],
+      "compatibilityRules": [
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Abrasive agent",
+          "requiredCategory": "Gum/Polymer",
+          "errorMessage": "بودرة الخفاف البركاني عالية الكثافة؛ يجب استخدام بوليمر تعليق متوافق مع السرفكتانت الأنيوني في Phase D (مثل Xanthan Gum أو Acrylates Copolymer، وتجنب النسب العالية من Cationic Guar).",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_CATEGORY",
+          "conditionCategory": "Essential oil/Fragrance",
+          "requiredCategory": "Superfatting agent",
+          "errorMessage": "يجب إذابة زيت النعناع مسبقاً مع عامل التلطيف/المذيب في Phase C وعدم تجاوز 0.2% لسلامة منطقة العين.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Abrasive agent",
+          "requiredPhaseName": "Phase E",
+          "errorMessage": "يجب إضافة بودرة الخفاف فائقة النعومة في المرحلة المستقلة Phase E بعد ضبط اللزوجة.",
+          "severity": "error"
+        },
+        {
+          "ruleType": "REQUIRE_PHASE",
+          "conditionCategory": "Preservative",
+          "requiredPhaseName": "Phase F",
+          "errorMessage": "يجب إضافة المادة الحافظة واسعة الطيف في المرحلة المستقلة Phase F.",
+          "severity": "error"
+        }
+      ],
+      "methodSteps": [
+        "1. Combine Phase A ingredients (Water, optional Water alternatives, Chelating agent such as Tetrasodium GLDA, and Toning Botanical Extracts) under low shear until dissolved.",
+        "2. Combine Phase B mild Surfactants (e.g., Disodium Laureth Sulfosuccinate and Decyl Glucoside/CAPB) and add slowly to Phase A under low shear without introducing excessive foam.",
+        "3. Pre-mix Phase C (Superfatting agent such as PEG-7 Glyceryl Cocoate, optional Peppermint Essential Oil capped at 0.2%, and optional Antioxidant) until clear, then add slowly to Phase A/B under low shear.",
+        "4. Combine Phase D (pre-slurry the anionic-compatible suspending Gum/Polymer such as Xanthan Gum in the Humectant, or add Acrylates Copolymer directly) and mix into Phase A/B/C until thickened and homogeneous.",
+        "5. Sprinkle in Phase E (Ultra-Fine Volcanic Pumice) under steady low shear until evenly suspended with no sedimentation.",
+        "6. Add Phase F (Broad-Spectrum Preservative) and stir gently until incorporated.",
+        "7. Check and adjust pH to 5.0 - 5.5 using Citric Acid solution. Allow foam to settle, confirm 24-hour suspension stability, and package into flip-top squeeze tubes or wide-orifice disc-cap bottles."
+      ]
+    }
+  ]
+}

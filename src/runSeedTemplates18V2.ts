@@ -432,9 +432,9 @@ function resolvePackage(
 
 async function run() {
   const { filePath: cliFilePath, dryRun } = parseArgs(process.argv.slice(2));
-  const uri = process.env.DB_URI;
+  const uri = process.env.MONGO_URI || process.env.DB_URI || process.env.MONGODB_URI;
   if (!uri) {
-    console.error("❌ DB_URI is not defined in .env");
+    console.error("❌ MONGO_URI (or DB_URI) is not defined in environment");
     process.exit(1);
   }
 
