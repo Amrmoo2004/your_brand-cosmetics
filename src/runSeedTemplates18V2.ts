@@ -741,8 +741,9 @@ async function run() {
     const isOrganic = normalizeKey(tpl.category).includes("organic");
 
     // Pass 1: Reserve all explicit base ingredients across ALL phases of this template
-    // so category expansion in an earlier phase NEVER duplicates an explicit ingredient.
+    // (dedupe by BOTH _id and normalized commercialName so DB duplicate docs never appear twice)
     const templateUsedIngIds = new Set<string>();
+    const templateUsedIngNames = new Set<string>();
     const explicitByPhase: {
       resolved: { _id: mongoose.Types.ObjectId; categoryId: mongoose.Types.ObjectId; commercialName: string };
       minPercentage: number;
@@ -756,8 +757,10 @@ async function run() {
       for (const rawIng of p.ingredients || []) {
         const resolved = await resolveOrCreateDirectIngredient(rawIng.ingredientId);
         const idStr = resolved._id.toString();
-        if (templateUsedIngIds.has(idStr)) continue;
+        const nameKey = normalizeKey(resolved.commercialName);
+        if (templateUsedIngIds.has(idStr) || (nameKey && templateUsedIngNames.has(nameKey))) continue;
         templateUsedIngIds.add(idStr);
+        if (nameKey) templateUsedIngNames.add(nameKey);
 
         const minPct = clampPct(rawIng.minPercentage, 0);
         const maxPct = Math.max(minPct, clampPct(rawIng.maxPercentage, 100));
@@ -885,11 +888,16 @@ async function run() {
         for (const ing of sortedCatIngs) {
           if (addedForCat >= MAX_INGREDIENTS_PER_CATEGORY) break;
           const idStr = String(ing._id);
-          if (templateUsedIngIds.has(idStr)) {
+          const nameKey = normalizeKey(ing.commercialName);
+          if (
+            templateUsedIngIds.has(idStr) ||
+            (nameKey && templateUsedIngNames.has(nameKey))
+          ) {
             dedupedCount++;
             continue;
           }
           templateUsedIngIds.add(idStr);
+          if (nameKey) templateUsedIngNames.add(nameKey);
           addedForCat++;
 
           mappedIngredients.push({
