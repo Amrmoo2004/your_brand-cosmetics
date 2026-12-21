@@ -55,6 +55,7 @@ export interface IChemistryMetadata {
   requiresNeutralization?: boolean;
   electrolyteSensitive?: boolean;
   heatSensitive?: boolean;
+  conditioningPolymer?: boolean;
   charge?: IngredientCharge;
   phRole?: PhRole;
 }
@@ -146,6 +147,10 @@ const ingredientSchema = new Schema<IIngredient>(
         default: false,
       },
       heatSensitive: {
+        type: Boolean,
+        default: false,
+      },
+      conditioningPolymer: {
         type: Boolean,
         default: false,
       },

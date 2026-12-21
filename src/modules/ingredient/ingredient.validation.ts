@@ -19,12 +19,13 @@ const usageGuidelinesSchema = z.object({
 });
 
 const chemistrySchema = z.object({
-  dispersionMethod: z.enum(DISPERSION_METHOD_OPTIONS).optional(),
+  dispersionMethod: z.union([z.enum(DISPERSION_METHOD_OPTIONS), z.literal(""), z.null()]).optional(),
   requiresNeutralization: z.boolean().optional(),
   electrolyteSensitive: z.boolean().optional(),
   heatSensitive: z.boolean().optional(),
-  charge: z.enum(CHARGE_OPTIONS).optional(),
-  phRole: z.enum(PH_ROLE_OPTIONS).optional(),
+  conditioningPolymer: z.boolean().optional(),
+  charge: z.union([z.enum(CHARGE_OPTIONS), z.literal(""), z.null()]).optional(),
+  phRole: z.union([z.enum(PH_ROLE_OPTIONS), z.literal(""), z.null()]).optional(),
 });
 
 export const createIngredientSchema = z.object({

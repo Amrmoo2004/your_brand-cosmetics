@@ -1,8 +1,129 @@
 import { ingredientModel, IIngredient } from "../modules/DB/models/ingredient.model.js";
+import { ingredientCategoryModel } from "../modules/DB/models/ingredientCategory.model.js";
 import { formulaTemplateModel } from "../modules/DB/models/formulaTemplate.model.js";
 import { globalRuleModel } from "../modules/DB/models/globalRule.model.js";
 import { IValidationCheck } from "../modules/DB/models/mbr.model.js";
 import { memoryCache } from "../utilites/cache/memoryCache.js";
+
+function normalizeCatKey(str?: string): string {
+  return String(str || "")
+    .toLowerCase()
+    .replace(/colour/g, "color")
+    .replace(/solubiliser/g, "solubilizer")
+    .replace(/stabilising/g, "stabilizing")
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+const EQUIVALENT_CATEGORY_GROUPS: string[][] = [
+  ["chelating agent", "chelating agents"],
+  ["gum polymer", "gum thickener", "gum rheology modifier"],
+  ["essential oil fragrance", "fragrance flavour essential oil"],
+  ["shimmery mica", "mica and colorants", "effects pigments", "instant colorant"],
+  ["preservative", "preservatives"],
+  ["water", "water and water alternatives"],
+  ["hair styling agent", "styling polymer"],
+  ["lipid base lip balm", "lip gloss stick base", "lipid stick base"],
+];
+
+function canonicalCategoryFamily(catName?: string): string {
+  const n = normalizeCatKey(catName);
+  if (!n) return "";
+  for (const grp of EQUIVALENT_CATEGORY_GROUPS) {
+    if (grp.includes(n)) return grp[0]!;
+  }
+  return n;
+}
+
+export function templateMatchesGlobalScope(
+  template: { category?: string; formulaType?: string; templateName?: string } | null,
+  scopeCategory?: string
+): boolean {
+  if (!scopeCategory || scopeCategory === "ALL") return true;
+  if (!template) return scopeCategory === "ALL";
+
+  const cat = String(template.category || "").toLowerCase().replace(/\s+/g, "");
+  const ft = String(template.formulaType || "").toLowerCase();
+  const tn = String(template.templateName || "").toLowerCase();
+  const combined = `${ft} ${tn}`;
+
+  if (["skincare", "haircare", "organic", "makeup"].includes(scopeCategory.toLowerCase())) {
+    const s = scopeCategory.toLowerCase();
+    return cat.includes(s) || s.includes(cat);
+  }
+
+  const isEmulsionOrWO = /\b(w\/o|o\/w|cream|lotion|emulsion|foundation|oleogel)\b/i.test(combined);
+  const isAnhydrous =
+    !isEmulsionOrWO &&
+    (/\b(balm|oily serum|ointment|powder makeup|lip makeup|lipstick|lipgloss|lip gloss|lip oil|stick|anhydrous)\b/i.test(
+      combined
+    ) ||
+      (/\boil\b/i.test(ft) && !/\boil[- ]free\b/i.test(ft)));
+
+  switch (scopeCategory) {
+    case "ANHYDROUS":
+      return isAnhydrous;
+    case "AQUEOUS_CLEAR":
+      return (
+        !isAnhydrous &&
+        !isEmulsionOrWO &&
+        !/\b(shampoo|face wash|body wash|foaming|scrub|syndet|soap)\b/i.test(combined) &&
+        /\b(toner|mist|spray in|micellar|gel - oil free|acidic water-based gel|gel-like,\s*water based)\b/i.test(
+          combined
+        )
+      );
+    case "FOAMING_WASH":
+      return (
+        !/\b(anhydrous|solid syndet|soap bar|micellar|cleansing oil)\b/i.test(combined) &&
+        /\b(shampoo|face wash|body wash|foaming|cleansing gel|cleanser)\b/i.test(combined)
+      );
+    case "EMULSION":
+      return (
+        !/\bspray in\b/i.test(combined) &&
+        /\b(cream|lotion|emulsion|conditioner|mask|foundation)\b/i.test(combined)
+      );
+    case "WATER_CONTAINING":
+      return !isAnhydrous && !/\b(melt & pour|soap bar|solid syndet|powder)\b/i.test(combined);
+    default:
+      return true;
+  }
+}
+
+function detectHeatedPhaseLetters(methodSteps?: string[]): Set<string> {
+  const heated = new Set<string>();
+  for (const step of methodSteps || []) {
+    const hasHighTemp = /(\b[5-9]\d|\b1\d\d)\s*[°⁰]?\s*c/i.test(step);
+    const hasHeatVerb = /\b(heat|melt|warm)\b/i.test(step);
+    if (!hasHighTemp || !hasHeatVerb) continue;
+
+    let matchedAny = false;
+    const phaseMatches = step.matchAll(/phase\s*([a-f])(?:\s*(?:\/|and|&|,)\s*(?:phase\s*)?([a-f]))?/gi);
+    for (const m of phaseMatches) {
+      if (m[1]) {
+        heated.add(m[1].toUpperCase());
+        matchedAny = true;
+      }
+      if (m[2]) {
+        heated.add(m[2].toUpperCase());
+        matchedAny = true;
+      }
+    }
+    const slashMatches = step.matchAll(/\b([a-c])\s*\/\s*([a-c])\b/gi);
+    for (const sm of slashMatches) {
+      if (sm[1]) {
+        heated.add(sm[1].toUpperCase());
+        matchedAny = true;
+      }
+      if (sm[2]) {
+        heated.add(sm[2].toUpperCase());
+        matchedAny = true;
+      }
+    }
+    if (!matchedAny) heated.add("A");
+  }
+  return heated;
+}
 
 interface PhaseInput {
   phaseName: string;
@@ -200,17 +321,77 @@ export const validateFormula = async (
     }
   }
 
-  const cationicSelected = selectedDocs.filter((d) => d.chemistry?.charge === "cationic");
+  let allCategories = memoryCache.get<any[]>("categories:validationMap");
+  if (!allCategories) {
+    allCategories = await ingredientCategoryModel.find({}).select("_id name code").lean();
+    memoryCache.set("categories:validationMap", allCategories, 5 * 60 * 1000);
+  }
+  const catNameById = new Map<string, string>();
+  for (const c of allCategories) {
+    catNameById.set(String(c._id), c.name || "");
+  }
+
+  const isExemptConditioningPolymer = (d: IIngredient) => {
+    if (d.chemistry?.conditioningPolymer) return true;
+    const cName = catNameById.get(String(d.categoryId)) || "";
+    return (
+      /polyquaternium|guar hydroxypropyl/i.test(d.commercialName || "") ||
+      /polyquaternium/i.test(cName)
+    );
+  };
+  const isMildSlurryGum = (d: IIngredient) =>
+    d.chemistry?.dispersionMethod === "humectant_slurry" &&
+    !d.chemistry?.heatSensitive &&
+    !d.chemistry?.requiresNeutralization;
+
+  const cationicSelected = selectedDocs.filter(
+    (d) => d.chemistry?.charge === "cationic" && !isExemptConditioningPolymer(d)
+  );
   const anionicSelected = selectedDocs.filter((d) => d.chemistry?.charge === "anionic");
   if (cationicSelected.length > 0 && anionicSelected.length > 0) {
+    const strongAnionics = anionicSelected.filter((d) => !isMildSlurryGum(d));
+    const mildAnionics = anionicSelected.filter((d) => isMildSlurryGum(d));
     const catNames = cationicSelected.map((d) => d.commercialName).join(", ");
-    const anNames = anionicSelected.map((d) => d.commercialName).join(", ");
-    checks.push({
-      id: `CHK-${checkCounter++}`,
-      name: "Ionic charge incompatibility",
-      status: "error",
-      message: `Cationic (${catNames}) cannot be combined with anionic (${anNames}) due to charge complexation/precipitation.`,
-    });
+
+    if (strongAnionics.length > 0) {
+      const anNames = strongAnionics.map((d) => d.commercialName).join(", ");
+      checks.push({
+        id: `CHK-${checkCounter++}`,
+        name: "Ionic charge incompatibility",
+        status: "error",
+        message: `Cationic (${catNames}) cannot be combined with anionic (${anNames}) due to charge complexation/precipitation.`,
+      });
+    } else if (mildAnionics.length > 0) {
+      const mildNames = mildAnionics.map((d) => d.commercialName).join(", ");
+      checks.push({
+        id: `CHK-${checkCounter++}`,
+        name: "Ionic charge advisory",
+        status: "warning",
+        message: `Advisory: ${mildNames} is mildly anionic with cationic (${catNames}); verify emulsion stability or prefer non-ionic/cationic gums (HEC, Guar HPTC).`,
+      });
+    }
+  }
+
+  // Heat-sensitive advisory warning (only when placed in a phase heated > 45°C; never blocks save)
+  const heatedLetters = detectHeatedPhaseLetters(template?.methodSteps);
+  if (heatedLetters.size > 0) {
+    for (const [pIdx, phase] of input.phases.entries()) {
+      const pLetter =
+        phase.phaseName.match(/phase\s*([a-f])/i)?.[1]?.toUpperCase() ||
+        String.fromCharCode(65 + pIdx);
+      if (!heatedLetters.has(pLetter)) continue;
+      for (const ing of phase.ingredients) {
+        const doc = ingredientMap.get(ing.ingredientId?.toString());
+        if (doc?.chemistry?.heatSensitive) {
+          checks.push({
+            id: `CHK-${checkCounter++}`,
+            name: "Heat-sensitive ingredient advisory",
+            status: "warning",
+            message: `Advisory: ${doc.commercialName} is heat-sensitive and placed in heated Phase ${pLetter} (>45°C). Prefer adding during cool-down (<40°C) unless thermally verified.`,
+          });
+        }
+      }
+    }
   }
 
   const needsNeutralization = selectedDocs.filter(
@@ -470,13 +651,9 @@ export const validateFormula = async (
     memoryCache.set("globalRules:rawActive", activeGlobalRules, 60 * 1000);
   }
 
-  const tplCatNorm = String(template?.category || "").toLowerCase().replace(/\s+/g, "");
-  const matchingGlobalRules = (activeGlobalRules || []).filter((gr) => {
-    if (!gr.scopeCategory || gr.scopeCategory === "ALL") return true;
-    if (!tplCatNorm) return true;
-    const scopeNorm = String(gr.scopeCategory).toLowerCase().replace(/\s+/g, "");
-    return tplCatNorm.includes(scopeNorm) || scopeNorm.includes(tplCatNorm);
-  });
+  const matchingGlobalRules = (activeGlobalRules || []).filter((gr) =>
+    templateMatchesGlobalScope(template as any, gr.scopeCategory)
+  );
 
   const combinedRules: any[] = [
     ...matchingGlobalRules.map((r) => ({ ...r, _isGlobal: true })),
@@ -485,22 +662,42 @@ export const validateFormula = async (
 
   if (combinedRules.length > 0) {
     const usedCategoryIds = new Set<string>();
+    const usedCategoryFamilies = new Set<string>();
     const categoryPhaseMap = new Map<string, Set<string>>();
+    const familyPhaseMap = new Map<string, Set<string>>();
 
     for (const phase of input.phases) {
       for (const ing of phase.ingredients) {
         const doc = ingredientMap.get(ing.ingredientId?.toString());
         if (doc && doc.categoryId) {
           const catId = doc.categoryId.toString();
+          const fam = canonicalCategoryFamily(catNameById.get(catId));
           usedCategoryIds.add(catId);
+          if (fam) usedCategoryFamilies.add(fam);
 
-          if (!categoryPhaseMap.has(catId)) {
-            categoryPhaseMap.set(catId, new Set());
-          }
+          if (!categoryPhaseMap.has(catId)) categoryPhaseMap.set(catId, new Set());
           categoryPhaseMap.get(catId)!.add(phase.phaseName);
+
+          if (fam) {
+            if (!familyPhaseMap.has(fam)) familyPhaseMap.set(fam, new Set());
+            familyPhaseMap.get(fam)!.add(phase.phaseName);
+          }
         }
       }
     }
+
+    const hasCategoryOrEquivalent = (rawCat: any): boolean => {
+      const id = (rawCat?._id || rawCat)?.toString();
+      if (!id) return false;
+      if (usedCategoryIds.has(id)) return true;
+      const fam = canonicalCategoryFamily(catNameById.get(id));
+      return Boolean(fam && usedCategoryFamilies.has(fam));
+    };
+
+    const lastPhaseName =
+      template?.phases?.[template.phases.length - 1]?.phaseName ||
+      input.phases[input.phases.length - 1]?.phaseName ||
+      "";
 
     let allRulesPassed = true;
     const seenMessages = new Set<string>();
@@ -508,16 +705,22 @@ export const validateFormula = async (
     for (const rule of combinedRules) {
       const condRaw = rule.conditionCategory?._id || rule.conditionCategory;
       if (!condRaw) continue;
-      const conditionCatId = condRaw.toString();
-      if (!usedCategoryIds.has(conditionCatId)) continue;
+      if (!hasCategoryOrEquivalent(condRaw)) continue;
 
+      const conditionCatId = condRaw.toString();
+      const condFam = canonicalCategoryFamily(catNameById.get(conditionCatId));
       const label = rule._isGlobal ? "Global Rule Violation" : "Template Rule Violation";
 
       switch (rule.ruleType) {
         case "REQUIRE_CATEGORY": {
           const reqRaw = rule.requiredCategory?._id || rule.requiredCategory;
           if (!reqRaw) break;
-          if (!usedCategoryIds.has(reqRaw.toString()) && !seenMessages.has(rule.errorMessage)) {
+          const altRaw =
+            rule.alternativeRequiredCategory?._id || rule.alternativeRequiredCategory;
+          const satisfied =
+            hasCategoryOrEquivalent(reqRaw) ||
+            (altRaw ? hasCategoryOrEquivalent(altRaw) : false);
+          if (!satisfied && !seenMessages.has(rule.errorMessage)) {
             seenMessages.add(rule.errorMessage);
             allRulesPassed = false;
             checks.push({
@@ -533,7 +736,7 @@ export const validateFormula = async (
         case "RESTRICT_COMBINATION": {
           const restRaw = rule.restrictedCategory?._id || rule.restrictedCategory;
           if (!restRaw) break;
-          if (usedCategoryIds.has(restRaw.toString()) && !seenMessages.has(rule.errorMessage)) {
+          if (hasCategoryOrEquivalent(restRaw) && !seenMessages.has(rule.errorMessage)) {
             seenMessages.add(rule.errorMessage);
             allRulesPassed = false;
             checks.push({
@@ -548,8 +751,14 @@ export const validateFormula = async (
 
         case "REQUIRE_PHASE": {
           if (!rule.requiredPhaseName) break;
-          const phasesWithCategory = categoryPhaseMap.get(conditionCatId);
-          const reqLower = rule.requiredPhaseName.trim().toLowerCase();
+          const phasesWithCategory =
+            categoryPhaseMap.get(conditionCatId) ||
+            (condFam ? familyPhaseMap.get(condFam) : undefined);
+          const effectiveReq =
+            rule.requiredPhaseName === "LAST_PHASE" && lastPhaseName
+              ? lastPhaseName
+              : rule.requiredPhaseName;
+          const reqLower = effectiveReq.trim().toLowerCase();
           const reqLetter = reqLower.match(/phase\s*([a-z])/i)?.[1];
           const matchesRequiredPhase = (phaseName: string) => {
             const pLower = phaseName.trim().toLowerCase();

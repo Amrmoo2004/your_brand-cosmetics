@@ -26,6 +26,7 @@ class GlobalRuleService {
       .find(filter)
       .populate("conditionCategory", "name code")
       .populate("requiredCategory", "name code")
+      .populate("alternativeRequiredCategory", "name code")
       .populate("restrictedCategory", "name code")
       .sort({ createdAt: -1 })
       .lean();
@@ -59,6 +60,7 @@ class GlobalRuleService {
       .findById(created._id)
       .populate("conditionCategory", "name code")
       .populate("requiredCategory", "name code")
+      .populate("alternativeRequiredCategory", "name code")
       .populate("restrictedCategory", "name code")
       .lean();
 
@@ -73,13 +75,19 @@ class GlobalRuleService {
     const { id } = validation.globalRuleIdParamSchema.parse(req.params);
     const data = validation.updateGlobalRuleSchema.parse(req.body);
 
+    const payload: Record<string, any> = stripUndefined(data as any);
+    if (payload.alternativeRequiredCategory === "" || payload.alternativeRequiredCategory === null) {
+      delete payload.alternativeRequiredCategory;
+    }
+
     const updated = await globalRuleModel
-      .findByIdAndUpdate(id, stripUndefined(data as any), {
+      .findByIdAndUpdate(id, payload, {
         new: true,
         runValidators: true,
       })
       .populate("conditionCategory", "name code")
       .populate("requiredCategory", "name code")
+      .populate("alternativeRequiredCategory", "name code")
       .populate("restrictedCategory", "name code")
       .lean();
 

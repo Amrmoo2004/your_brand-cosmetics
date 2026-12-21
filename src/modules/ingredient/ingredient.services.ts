@@ -27,6 +27,19 @@ class IngredientService {
     return `ING-${String(nextNumber).padStart(5, "0")}`;
   };
 
+  private sanitizeChemistry = (chem?: Record<string, any>) => {
+    if (!chem || typeof chem !== "object") return undefined;
+    return {
+      ...(chem.dispersionMethod ? { dispersionMethod: chem.dispersionMethod } : {}),
+      ...(chem.charge ? { charge: chem.charge } : {}),
+      ...(chem.phRole ? { phRole: chem.phRole } : {}),
+      requiresNeutralization: Boolean(chem.requiresNeutralization),
+      electrolyteSensitive: Boolean(chem.electrolyteSensitive),
+      heatSensitive: Boolean(chem.heatSensitive),
+      conditioningPolymer: Boolean(chem.conditioningPolymer),
+    };
+  };
+
   create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const data = validation.createIngredientSchema.parse(req.body);
     const userId = (req as any).user._id;
@@ -37,9 +50,15 @@ class IngredientService {
     }
 
     const internalCode = await this.generateInternalCode();
+    const cleanedChemistry = this.sanitizeChemistry(data.chemistry as any);
 
     const ingredient = await ingredientModel.create(
-      stripUndefined({ ...data, internalCode, createdBy: userId }) as any
+      stripUndefined({
+        ...data,
+        ...(cleanedChemistry ? { chemistry: cleanedChemistry } : {}),
+        internalCode,
+        createdBy: userId,
+      }) as any
     );
     memoryCache.invalidatePrefix("ingredients:");
 
@@ -220,7 +239,12 @@ class IngredientService {
       }
     }
 
-    const ingredient = await ingredientModel.findByIdAndUpdate(id, data, {
+    const updateDoc: Record<string, any> = stripUndefined({ ...data } as any);
+    if (data.chemistry !== undefined) {
+      updateDoc.chemistry = this.sanitizeChemistry(data.chemistry as any) || {};
+    }
+
+    const ingredient = await ingredientModel.findByIdAndUpdate(id, updateDoc, {
       new: true,
       runValidators: true,
     });

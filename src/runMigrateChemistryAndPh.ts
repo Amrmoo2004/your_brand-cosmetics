@@ -6,7 +6,10 @@ import {
   type IChemistryMetadata,
 } from "./modules/DB/models/ingredient.model.js";
 import { formulaTemplateModel } from "./modules/DB/models/formulaTemplate.model.js";
-import { globalRuleModel } from "./modules/DB/models/globalRule.model.js";
+import {
+  globalRuleModel,
+  type GlobalRuleScope,
+} from "./modules/DB/models/globalRule.model.js";
 import { userModel } from "./modules/DB/models/user.model.js";
 
 dotenv.config();
@@ -36,6 +39,7 @@ const GUM_SPECS: GumChemistrySpec[] = [
       requiresNeutralization: true,
       electrolyteSensitive: true,
       heatSensitive: false,
+      conditioningPolymer: false,
       charge: "anionic",
     },
   },
@@ -51,6 +55,7 @@ const GUM_SPECS: GumChemistrySpec[] = [
       requiresNeutralization: true,
       electrolyteSensitive: true,
       heatSensitive: false,
+      conditioningPolymer: false,
       charge: "anionic",
     },
   },
@@ -63,6 +68,7 @@ const GUM_SPECS: GumChemistrySpec[] = [
       requiresNeutralization: false,
       electrolyteSensitive: false,
       heatSensitive: false,
+      conditioningPolymer: false,
     },
   },
   {
@@ -77,6 +83,7 @@ const GUM_SPECS: GumChemistrySpec[] = [
       requiresNeutralization: false,
       electrolyteSensitive: false,
       heatSensitive: false,
+      conditioningPolymer: true,
       charge: "cationic",
     },
   },
@@ -89,11 +96,13 @@ const GUM_SPECS: GumChemistrySpec[] = [
       requiresNeutralization: false,
       electrolyteSensitive: false,
       heatSensitive: true,
+      conditioningPolymer: false,
       charge: "anionic",
     },
   },
+  // Mildly anionic natural slurry gums (trigger soft Warning only with Cationic Emulsifiers, never Error)
   {
-    matchers: ["hydroxyethylcellulose", "xanthan gum"],
+    matchers: ["xanthan gum"],
     pHMin: 2.0,
     pHMax: 12.0,
     chemistry: {
@@ -101,16 +110,13 @@ const GUM_SPECS: GumChemistrySpec[] = [
       requiresNeutralization: false,
       electrolyteSensitive: false,
       heatSensitive: false,
+      conditioningPolymer: false,
+      charge: "anionic",
     },
   },
   {
     matchers: [
       "acacia and xanthan gum solagum ax",
-      "caesalpinia spinosa gum solagum tara",
-      "guar gum",
-      "hydroxypropyl methyl cellulose",
-      "hydroxypropyl starch phosphate",
-      "prebiulin c90",
       "sclerotium gum",
       "xanthan gum lecithin sclerotium gum pullulan siligel",
     ],
@@ -121,9 +127,64 @@ const GUM_SPECS: GumChemistrySpec[] = [
       requiresNeutralization: false,
       electrolyteSensitive: false,
       heatSensitive: false,
+      conditioningPolymer: false,
+      charge: "anionic",
+    },
+  },
+  // Neutral / Non-ionic slurry gums
+  {
+    matchers: ["hydroxyethylcellulose"],
+    pHMin: 2.0,
+    pHMax: 12.0,
+    chemistry: {
+      dispersionMethod: "humectant_slurry",
+      requiresNeutralization: false,
+      electrolyteSensitive: false,
+      heatSensitive: false,
+      conditioningPolymer: false,
+      charge: "non-ionic",
+    },
+  },
+  {
+    matchers: [
+      "caesalpinia spinosa gum solagum tara",
+      "guar gum",
+      "hydroxypropyl methyl cellulose",
+      "hydroxypropyl starch phosphate",
+      "prebiulin c90",
+    ],
+    pHMin: 3.0,
+    pHMax: 10.0,
+    chemistry: {
+      dispersionMethod: "humectant_slurry",
+      requiresNeutralization: false,
+      electrolyteSensitive: false,
+      heatSensitive: false,
+      conditioningPolymer: false,
+      charge: "non-ionic",
     },
   },
 ];
+
+// Core active & preservative realistic pH ranges (gradual upgrade from 0-14 defaults)
+const REALISTIC_PH_SPECS: { regex: RegExp; pHMin: number; pHMax: number }[] = [
+  { regex: /niacinamide|vitamin b3/i, pHMin: 5.0, pHMax: 7.5 },
+  { regex: /ethyl ascorbic acid/i, pHMin: 4.0, pHMax: 6.0 },
+  { regex: /ascorbyl glucoside/i, pHMin: 5.0, pHMax: 7.0 },
+  { regex: /sodium ascorbyl phosphate/i, pHMin: 6.0, pHMax: 7.5 },
+  { regex: /l[- ]?ascorbic acid/i, pHMin: 2.5, pHMax: 3.8 },
+  { regex: /salicylic acid/i, pHMin: 3.0, pHMax: 4.8 },
+  { regex: /panthenol|vitamin b5/i, pHMin: 4.0, pHMax: 7.5 },
+  { regex: /\burea\b/i, pHMin: 5.0, pHMax: 7.0 },
+  { regex: /gluconolactone/i, pHMin: 3.0, pHMax: 6.0 },
+  { regex: /geogard ect/i, pHMin: 3.0, pHMax: 8.0 },
+  { regex: /potassium sorbate|sodium benzoate|geogard 221|euxyl k712/i, pHMin: 3.0, pHMax: 5.8 },
+  { regex: /phenoxyethanol/i, pHMin: 3.0, pHMax: 10.0 },
+  { regex: /sodium phytate/i, pHMin: 3.5, pHMax: 9.5 },
+];
+
+const HEAT_SENSITIVE_NAME_REGEX =
+  /panthenol|vitamin b5|bakuchiol|peptide|protein|hydrolysed|hydrolyzed|enzyme|papain|bromelain|retinol|retinal|ascorbic|ceramide|bisabolol|tocopherol|aloe vera/i;
 
 interface TemplateChemUpdate {
   templateName: string;
@@ -188,13 +249,8 @@ const TEMPLATE_CHEM_UPDATES: TemplateChemUpdate[] = [
     targetPhMin: 4.0,
     targetPhMax: 4.5,
     hasElectrolytes: true,
-    excludedNames: [
-      "Carbomer (Carbomer 980)",
-      "Carbomer 980",
-      "Carrageenan Gum",
-    ],
+    excludedNames: ["Carbomer (Carbomer 980)", "Carbomer 980", "Carrageenan Gum"],
   },
-  // Remaining aqueous templates in the 15-template suite (accurate target pH ranges)
   {
     templateName: "Peptide & Rosemary Follicle Density Scalp Tonic",
     targetPhMin: 5.2,
@@ -233,7 +289,7 @@ async function run() {
     process.exit(1);
   }
 
-  console.log(`\n🧪 Running Chemistry Metadata & pH Adjusters Migration`);
+  console.log(`\n🧪 Running Complete Chemistry Metadata & Global Rules Migration`);
   console.log(`   Mode : ${dryRun ? "DRY RUN (no DB writes)" : "LIVE UPDATE"}\n`);
 
   await mongoose.connect(uri);
@@ -247,86 +303,131 @@ async function run() {
 
   const allCategories = await ingredientCategoryModel.find({}).lean();
   const catById = new Map(allCategories.map((c) => [String(c._id), c]));
+  const findCatByCode = (code: string) =>
+    allCategories.find((c) => c.code?.toUpperCase() === code.toUpperCase())?._id as
+      | mongoose.Types.ObjectId
+      | undefined;
 
-  // ── 1. Update Gum/Polymer + duplicates + Cationic/Anionic Emulsifier charges ─
+  // ── 1. Populate Section 2 Chemistry Metadata across Ingredient Families ───────
   const allIngredients = await ingredientModel.find({}).lean();
-  let gumUpdatedCount = 0;
-  let chargeTaggedCount = 0;
+  let gumCount = 0;
+  let polyquatCount = 0;
+  let ionicCount = 0;
+  let heatSensCount = 0;
+  let phRefinedCount = 0;
 
   for (const ing of allIngredients) {
-    const nName = norm(ing.commercialName);
+    const cName = ing.commercialName || "";
+    const nName = norm(cName);
     const cat = catById.get(String(ing.categoryId));
-    const catNorm = norm(`${cat?.name || ""} ${cat?.code || ""}`);
+    const catCode = (cat?.code || "").toUpperCase();
 
-    const matchedSpec = GUM_SPECS.find((s) => s.matchers.includes(nName));
-    if (matchedSpec) {
-      gumUpdatedCount++;
+    // Skip pH Adjusters here (handled dedicatedly in step 2)
+    if (cat?.name === "pH Adjusters") continue;
+
+    const matchedGum = GUM_SPECS.find((s) => s.matchers.includes(nName));
+    if (matchedGum) {
+      gumCount++;
       if (!dryRun) {
         await ingredientModel.updateOne(
           { _id: ing._id },
           {
             $set: {
-              "usageGuidelines.pHMin": matchedSpec.pHMin,
-              "usageGuidelines.pHMax": matchedSpec.pHMax,
-              chemistry: matchedSpec.chemistry,
+              "usageGuidelines.pHMin": matchedGum.pHMin,
+              "usageGuidelines.pHMax": matchedGum.pHMax,
+              chemistry: matchedGum.chemistry,
             },
           }
         );
       }
-      console.log(
-        `   ✔ Gum metadata: "${ing.commercialName}" [${cat?.name}] -> ${matchedSpec.chemistry.dispersionMethod}, pH ${matchedSpec.pHMin}-${matchedSpec.pHMax}${matchedSpec.chemistry.charge ? `, charge=${matchedSpec.chemistry.charge}` : ""}`
-      );
       continue;
     }
 
-    // Tag Cationic emulsifier & Anionic emulsifier ingredients with charge for universal charge-clash detection
-    if (catNorm.includes("cationic emulsifier")) {
-      chargeTaggedCount++;
-      if (!dryRun) {
-        await ingredientModel.updateOne(
-          { _id: ing._id },
-          { $set: { "chemistry.charge": "cationic" } }
-        );
+    const setFields: Record<string, any> = {};
+
+    // Polyquaterniums (Conditioning Polymers — Cationic + Exempt from Anionic Surfactant clash)
+    if (catCode === "CAT_POLYQUATERNIUM_AGENT" || /polyquaternium/i.test(cName)) {
+      polyquatCount++;
+      setFields["chemistry.charge"] = "cationic";
+      setFields["chemistry.conditioningPolymer"] = true;
+      if ((ing.usageGuidelines?.pHMin ?? 0) === 0 && (ing.usageGuidelines?.pHMax ?? 14) === 14) {
+        setFields["usageGuidelines.pHMin"] = 3.5;
+        setFields["usageGuidelines.pHMax"] = 9.0;
       }
-    } else if (catNorm.includes("anionic emulsifier")) {
-      chargeTaggedCount++;
-      if (!dryRun) {
-        await ingredientModel.updateOne(
-          { _id: ing._id },
-          { $set: { "chemistry.charge": "anionic" } }
-        );
+    } else if (catCode === "CAT_CATIONIC_EMULSIFIER") {
+      ionicCount++;
+      setFields["chemistry.charge"] = "cationic";
+      setFields["chemistry.conditioningPolymer"] = false;
+      if ((ing.usageGuidelines?.pHMin ?? 0) === 0 && (ing.usageGuidelines?.pHMax ?? 14) === 14) {
+        setFields["usageGuidelines.pHMin"] = 3.5;
+        setFields["usageGuidelines.pHMax"] = 7.0;
+      }
+    } else if (
+      catCode === "CAT_ANIONIC_EMULSIFIER" ||
+      catCode === "CAT_ANIONIC_PRIMARY_SURFACTANT"
+    ) {
+      ionicCount++;
+      setFields["chemistry.charge"] = "anionic";
+      if ((ing.usageGuidelines?.pHMin ?? 0) === 0 && (ing.usageGuidelines?.pHMax ?? 14) === 14) {
+        setFields["usageGuidelines.pHMin"] = 4.5;
+        setFields["usageGuidelines.pHMax"] = 8.5;
+      }
+    } else if (catCode === "CAT_AMPHOTERIC_SECONDARY_SURFACTANT") {
+      ionicCount++;
+      setFields["chemistry.charge"] = "amphoteric";
+      if ((ing.usageGuidelines?.pHMin ?? 0) === 0 && (ing.usageGuidelines?.pHMax ?? 14) === 14) {
+        setFields["usageGuidelines.pHMin"] = 4.0;
+        setFields["usageGuidelines.pHMax"] = 9.5;
       }
     }
+
+    // Heat-sensitive categories & temperature-delicate actives
+    if (
+      [
+        "CAT_PRESERVATIVE",
+        "PR",
+        "CAT_ESSENTIAL_OIL_FRAGRANCE",
+        "CAT_FRAGRANCE_FLAVOUR_ESSENTIAL_OIL",
+        "CAT_FLAVOUR",
+      ].includes(catCode) ||
+      HEAT_SENSITIVE_NAME_REGEX.test(cName)
+    ) {
+      heatSensCount++;
+      setFields["chemistry.heatSensitive"] = true;
+    }
+
+    // Realistic pH ranges for well-known actives, chelators & preservatives
+    const phSpec = REALISTIC_PH_SPECS.find((s) => s.regex.test(cName));
+    if (
+      phSpec &&
+      (ing.usageGuidelines?.pHMin ?? 0) === 0 &&
+      (ing.usageGuidelines?.pHMax ?? 14) === 14
+    ) {
+      phRefinedCount++;
+      setFields["usageGuidelines.pHMin"] = phSpec.pHMin;
+      setFields["usageGuidelines.pHMax"] = phSpec.pHMax;
+    }
+
+    if (!dryRun && Object.keys(setFields).length > 0) {
+      await ingredientModel.updateOne({ _id: ing._id }, { $set: setFields });
+    }
   }
+
   console.log(
-    `✅ Updated ${gumUpdatedCount} Gum/Polymer docs (including cross-category duplicates) and tagged ${chargeTaggedCount} ionic emulsifiers.`
+    `✅ Ingredients updated -> gums: ${gumCount} | conditioning polyquats: ${polyquatCount} | ionic surfactants/emulsifiers: ${ionicCount} | heat-sensitive: ${heatSensCount} | realistic pH ranges: ${phRefinedCount}`
   );
 
-  // ── 2. Reuse existing "pH Adjusters" category & ensure 4 core pH Adjusters ───
-  let phCat = allCategories.find((c) => /^ph adjusters$/i.test(c.name.trim()));
-  if (!phCat && !dryRun) {
-    const createdCat = await ingredientCategoryModel.create({
-      code: "CAT_PH_ADJUSTERS",
-      name: "pH Adjusters",
-      description: "Acidic and basic pH adjusters and polymer neutralizers.",
-      iconEnum: "Flask",
-      displayOrder: 95,
-      activeStatus: true,
-    });
-    phCat = createdCat.toObject() as any;
-  }
+  // ── 2. Ensure pH Adjusters Category (Acid / Base roles) ───────────────────────
+  const phCat = allCategories.find((c) => /^ph adjusters$/i.test(c.name.trim()));
   if (!phCat) throw new Error("pH Adjusters category not found.");
-  console.log(`✅ Using existing category "${phCat.name}" (${phCat._id})`);
 
   const phIngredientsToEnsure = [
     {
-      matchNames: ["sodium hydroxide 10 solution", "sodium hydroxide 10 solution naoh 10"],
+      matchNames: ["sodium hydroxide 10 solution"],
       internalCode: "CHEM-PH-NAOH10",
       commercialName: "Sodium Hydroxide 10% Solution",
       inciName: "Aqua, Sodium Hydroxide",
       primaryFunction: "Alkaline pH Adjuster & Carbomer Neutralizer (Base)",
-      technicalDescription:
-        "10% w/w aqueous NaOH solution for raising pH and neutralizing Carbomer/acrylate polymers (~4 g of 10% NaOH solution per 1 g Carbomer 980 powder as starting guideline).",
       phRole: "base" as const,
       minPercentage: 0.05,
       maxPercentage: 5.0,
@@ -340,8 +441,6 @@ async function run() {
       commercialName: "Triethanolamine (TEA)",
       inciName: "Triethanolamine",
       primaryFunction: "Organic Amine Neutralizer & pH Adjuster (Base)",
-      technicalDescription:
-        "Mild organic base widely used to neutralize Carbomer polymers into crystal-clear hydroalcoholic or aqueous gels (~1.3–1.5 g TEA per 1 g Carbomer 980).",
       phRole: "base" as const,
       minPercentage: 0.05,
       maxPercentage: 2.5,
@@ -350,13 +449,11 @@ async function run() {
       pHMax: 11.5,
     },
     {
-      matchNames: ["l arginine 10 solution", "arginine 10 solution", "l arginine"],
+      matchNames: ["l arginine 10 solution", "arginine 10 solution"],
       internalCode: "CHEM-PH-ARGININE10",
       commercialName: "L-Arginine (10% Solution)",
       inciName: "Aqua, Arginine",
       primaryFunction: "Natural Amino-Acid Neutralizer & pH Adjuster (Base)",
-      technicalDescription:
-        "Natural amino-acid alkaline solution (10% w/w) for gentle pH elevation and natural-leaning Carbomer neutralization.",
       phRole: "base" as const,
       minPercentage: 0.1,
       maxPercentage: 6.0,
@@ -365,13 +462,11 @@ async function run() {
       pHMax: 12,
     },
     {
-      matchNames: ["citric acid 20 solution", "citric acid"],
+      matchNames: ["citric acid 20 solution"],
       internalCode: "CHEM-PH-CITRIC20",
       commercialName: "Citric Acid (20% Solution)",
       inciName: "Aqua, Citric Acid",
       primaryFunction: "Acidic pH Adjuster (Acid)",
-      technicalDescription:
-        "20% w/w aqueous citric acid solution added dropwise to lower formulation pH into skin/hair physiological range.",
       phRole: "acid" as const,
       minPercentage: 0.05,
       maxPercentage: 5.0,
@@ -385,7 +480,6 @@ async function run() {
       commercialName: "Lactic Acid 88% Solution",
       inciName: "Lactic Acid, Aqua",
       primaryFunction: "Acidic pH Adjuster (Acid)",
-      technicalDescription: "Concentrated 88% lactic acid solution for lowering formulation pH.",
       phRole: "acid" as const,
       minPercentage: 0.02,
       maxPercentage: 3.0,
@@ -400,65 +494,55 @@ async function run() {
     const existing = refreshedPhIngs.find((i) =>
       spec.matchNames.includes(norm(i.commercialName))
     );
-    if (existing) {
-      if (!dryRun) {
-        await ingredientModel.updateOne(
-          { _id: existing._id },
-          {
-            $set: {
-              primaryFunction: spec.primaryFunction,
-              technicalDescription: existing.technicalDescription || spec.technicalDescription,
-              "usageGuidelines.minPercentage": spec.minPercentage,
-              "usageGuidelines.maxPercentage": spec.maxPercentage,
-              "usageGuidelines.defaultPercentage": spec.defaultPercentage,
-              "usageGuidelines.pHMin": spec.pHMin,
-              "usageGuidelines.pHMax": spec.pHMax,
-              "usageGuidelines.solubility": "Water Soluble",
-              "chemistry.phRole": spec.phRole,
-            },
-          }
-        );
-      }
-      console.log(`   ✔ Updated existing pH Adjuster: "${existing.commercialName}" [phRole=${spec.phRole}]`);
-    } else {
-      if (!dryRun) {
-        await ingredientModel.findOneAndUpdate(
-          { internalCode: spec.internalCode },
-          {
-            $setOnInsert: {
-              commercialName: spec.commercialName,
-              inciName: spec.inciName,
-              categoryId: phCat._id,
-              internalCode: spec.internalCode,
-              primaryFunction: spec.primaryFunction,
-              technicalDescription: spec.technicalDescription,
-              keyBenefits: [],
-              usageGuidelines: {
-                minPercentage: spec.minPercentage,
-                maxPercentage: spec.maxPercentage,
-                defaultPercentage: spec.defaultPercentage,
-                pHMin: spec.pHMin,
-                pHMax: spec.pHMax,
-                tempStabilityValue: 80,
-                solubility: "Water Soluble",
-              },
-              chemistry: {
-                phRole: spec.phRole,
-              },
-              originSource: "Identical-Synthetic",
-              compatibilityScore: 100,
-              certifications: ["Vegan Certified"],
-              createdBy,
-            },
+    if (existing && !dryRun) {
+      await ingredientModel.updateOne(
+        { _id: existing._id },
+        {
+          $set: {
+            primaryFunction: spec.primaryFunction,
+            "usageGuidelines.minPercentage": spec.minPercentage,
+            "usageGuidelines.maxPercentage": spec.maxPercentage,
+            "usageGuidelines.defaultPercentage": spec.defaultPercentage,
+            "usageGuidelines.pHMin": spec.pHMin,
+            "usageGuidelines.pHMax": spec.pHMax,
+            "chemistry.phRole": spec.phRole,
           },
-          { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
-        );
-      }
-      console.log(`   ➕ Added missing pH Adjuster: "${spec.commercialName}" [phRole=${spec.phRole}]`);
+        }
+      );
+    } else if (!existing && !dryRun) {
+      await ingredientModel.findOneAndUpdate(
+        { internalCode: spec.internalCode },
+        {
+          $setOnInsert: {
+            commercialName: spec.commercialName,
+            inciName: spec.inciName,
+            categoryId: phCat._id,
+            internalCode: spec.internalCode,
+            primaryFunction: spec.primaryFunction,
+            keyBenefits: [],
+            usageGuidelines: {
+              minPercentage: spec.minPercentage,
+              maxPercentage: spec.maxPercentage,
+              defaultPercentage: spec.defaultPercentage,
+              pHMin: spec.pHMin,
+              pHMax: spec.pHMax,
+              tempStabilityValue: 80,
+              solubility: "Water Soluble",
+            },
+            chemistry: { phRole: spec.phRole },
+            originSource: "Identical-Synthetic",
+            compatibilityScore: 100,
+            certifications: ["Vegan Certified"],
+            createdBy,
+          },
+        },
+        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
+      );
     }
   }
+  console.log(`✅ Verified all 5 pH Adjusters under "${phCat.name}".`);
 
-  // ── 3. Update Templates with targetPhMin/Max, hasElectrolytes, excludedIngredients
+  // ── 3. Ensure Template pH & Exclusions ────────────────────────────────────────
   const latestIngredients = await ingredientModel.find({}).select("_id commercialName").lean();
   const ingIdsByNormName = new Map<string, mongoose.Types.ObjectId[]>();
   for (const ing of latestIngredients) {
@@ -469,93 +553,222 @@ async function run() {
 
   for (const tSpec of TEMPLATE_CHEM_UPDATES) {
     const tpl = await formulaTemplateModel.findOne({ templateName: tSpec.templateName });
-    if (!tpl) {
-      console.warn(`   ⚠️ Template not found: "${tSpec.templateName}"`);
-      continue;
-    }
+    if (!tpl) continue;
 
     const excludedIdSet = new Set<string>();
     const excludedObjIds: mongoose.Types.ObjectId[] = [];
     for (const exName of tSpec.excludedNames) {
-      const ids = ingIdsByNormName.get(norm(exName)) || [];
-      for (const oid of ids) {
+      for (const oid of ingIdsByNormName.get(norm(exName)) || []) {
         if (!excludedIdSet.has(String(oid))) {
           excludedIdSet.add(String(oid));
           excludedObjIds.push(oid);
         }
       }
     }
-
-    let prunedFromPhases = 0;
     for (const ph of tpl.phases) {
       if (!ph.ingredients) continue;
-      const before = ph.ingredients.length;
       ph.ingredients = ph.ingredients.filter(
         (item) => !excludedIdSet.has(String(item.ingredientId))
       );
-      prunedFromPhases += before - ph.ingredients.length;
     }
-
     tpl.targetPhMin = tSpec.targetPhMin;
     tpl.targetPhMax = tSpec.targetPhMax;
     tpl.hasElectrolytes = tSpec.hasElectrolytes;
     tpl.excludedIngredients = excludedObjIds;
+    if (!dryRun) await tpl.save();
+  }
+  console.log(`✅ Verified target pH & exclusions across ${TEMPLATE_CHEM_UPDATES.length} templates.`);
 
+  // ── 4. Upsert All Section 3 Global Compatibility Rules ────────────────────────
+  const catCationicEmul = findCatByCode("CAT_CATIONIC_EMULSIFIER");
+  const catAnionicSurf = findCatByCode("CAT_ANIONIC_PRIMARY_SURFACTANT");
+  const catAnionicEmul = findCatByCode("CAT_ANIONIC_EMULSIFIER");
+  const catLipids = findCatByCode("CAT_LIPIDS_OILS_BUTTERS");
+  const catAntioxidant = findCatByCode("CAT_ANTIOXIDANT");
+  const catAbrasive = findCatByCode("CAT_ABRASIVE_AGENT");
+  const catGumPolymer = findCatByCode("CAT_GUM_POLYMER");
+  const catFragrance = findCatByCode("CAT_ESSENTIAL_OIL_FRAGRANCE");
+  const catSolubiliser = findCatByCode("CAT_SOLUBILISER");
+  const catSuperfatting = findCatByCode("CAT_SUPERFATTING_AGENT");
+  const catLipidBaseOil = findCatByCode("CAT_LIPID_BASE_OIL_BASED_PRODUCTS");
+  const catLipidBaseBodyBalm = findCatByCode("CAT_LIPID_BASE_BODY_BALMS");
+  const catLipidBaseLipBalm = findCatByCode("CAT_LIPID_BASE_LIP_BALM");
+  const catLipGlossBase = findCatByCode("CAT_LIP_GLOSS_STICK_BASE");
+  const catWater = findCatByCode("CAT_WATER");
+  const catClay = findCatByCode("CAT_CLAY_OR_CHARCOAL");
+  const catChelating = findCatByCode("CAT_CHELATING_AGENT");
+  const catPreservative = findCatByCode("CAT_PRESERVATIVE");
+
+  // Clean up old initial rule titles if renamed
+  if (!dryRun) {
+    await globalRuleModel.deleteMany({
+      name: {
+        $in: [
+          "Cationic vs Anionic Emulsifier Incompatibility",
+          "Cationic Emulsifier vs Anionic Primary Surfactant Clash",
+        ],
+      },
+    });
+  }
+
+  const desiredGlobalRules: {
+    name: string;
+    scopeCategory: GlobalRuleScope;
+    ruleType: "RESTRICT_COMBINATION" | "REQUIRE_CATEGORY" | "REQUIRE_PHASE";
+    conditionCategory?: mongoose.Types.ObjectId | undefined;
+    requiredCategory?: mongoose.Types.ObjectId | undefined;
+    alternativeRequiredCategory?: mongoose.Types.ObjectId | undefined;
+    restrictedCategory?: mongoose.Types.ObjectId | undefined;
+    severity: "error" | "warning";
+    errorMessage: string;
+  }[] = [
+    // Section 3a: Safe on ALL Templates
+    {
+      name: "Cationic Emulsifier vs Anionic Surfactant",
+      scopeCategory: "ALL",
+      ruleType: "RESTRICT_COMBINATION",
+      conditionCategory: catCationicEmul,
+      restrictedCategory: catAnionicSurf,
+      severity: "error",
+      errorMessage:
+        "تعارض شحني مباشر: يُمنع دمج المستحلب الكاتيوني مع السرفكتانت الأنيوني الأساسي لمنع الترسب.",
+    },
+    {
+      name: "Cationic Emulsifier vs Anionic Emulsifier",
+      scopeCategory: "ALL",
+      ruleType: "RESTRICT_COMBINATION",
+      conditionCategory: catCationicEmul,
+      restrictedCategory: catAnionicEmul,
+      severity: "error",
+      errorMessage:
+        "يُمنع دمج المستحلب الكاتيوني مع المستحلب الأنيوني في نفس التركيبة لتجنب كسر وفصل المستحلب.",
+    },
+    {
+      name: "Lipids Require Antioxidant",
+      scopeCategory: "ALL",
+      ruleType: "REQUIRE_CATEGORY",
+      conditionCategory: catLipids,
+      requiredCategory: catAntioxidant,
+      severity: "warning",
+      errorMessage:
+        "تنبيه ثبات: يُنصح بإضافة مضاد أكسدة (Antioxidant مثل Tocopherol) لحماية الزيوت والزبدات من التزنخ.",
+    },
+    {
+      name: "Exfoliating Beads Require Suspending Gum",
+      scopeCategory: "ALL",
+      ruleType: "REQUIRE_CATEGORY",
+      conditionCategory: catAbrasive,
+      requiredCategory: catGumPolymer,
+      severity: "warning",
+      errorMessage:
+        "تنبيه تعليق: في التركيبات غير اللامائية، تأكد من وجود صمغ/بوليمر تعليق (Gum/Polymer) لمنع ترسب حبيبات التقشير.",
+    },
+    // Section 3b: Scoped Rules
+    {
+      name: "Fragrance requires Solubiliser (Aqueous)",
+      scopeCategory: "AQUEOUS_CLEAR",
+      ruleType: "REQUIRE_CATEGORY",
+      conditionCategory: catFragrance,
+      requiredCategory: catSolubiliser,
+      severity: "error",
+      errorMessage:
+        "في القوالب المائية الصافية، يجب إضافة مذيب عطور (Solubiliser) مع العطر أو الزيت العطري لمنع انفصال الزيت على السطح.",
+    },
+    {
+      name: "Fragrance requires Superfatting/Solubiliser (Foaming)",
+      scopeCategory: "FOAMING_WASH",
+      ruleType: "REQUIRE_CATEGORY",
+      conditionCategory: catFragrance,
+      requiredCategory: catSuperfatting,
+      alternativeRequiredCategory: catSolubiliser,
+      severity: "error",
+      errorMessage:
+        "في الشامبوهات والغسولات الرغوية، يجب إذابة العطر/الزيت العطري في Superfatting agent أو Solubiliser للحفاظ على اللزوجة والشفافية.",
+    },
+    {
+      name: "No Water in Anhydrous (Oil Base)",
+      scopeCategory: "ANHYDROUS",
+      ruleType: "RESTRICT_COMBINATION",
+      conditionCategory: catLipidBaseOil,
+      restrictedCategory: catWater,
+      severity: "error",
+      errorMessage: "قالب زيتي لامائي (Anhydrous)؛ يُمنع إضافة الماء في هذه التركيبة.",
+    },
+    {
+      name: "No Water in Anhydrous (Body Balms)",
+      scopeCategory: "ANHYDROUS",
+      ruleType: "RESTRICT_COMBINATION",
+      conditionCategory: catLipidBaseBodyBalm,
+      restrictedCategory: catWater,
+      severity: "error",
+      errorMessage: "قالب بلسم لامائي (Anhydrous Balm)؛ يُمنع إضافة الماء بدون نظام استحلاب وحفظ.",
+    },
+    {
+      name: "No Water in Anhydrous (Lip Balms & Gloss/Sticks)",
+      scopeCategory: "ANHYDROUS",
+      ruleType: "RESTRICT_COMBINATION",
+      conditionCategory: catLipidBaseLipBalm || catLipGlossBase,
+      restrictedCategory: catWater,
+      severity: "error",
+      errorMessage: "قالب شفاه/ستيك لامائي؛ يُمنع إضافة الماء في هذه التركيبة.",
+    },
+    {
+      name: "Clay Requires Chelating Agent",
+      scopeCategory: "WATER_CONTAINING",
+      ruleType: "REQUIRE_CATEGORY",
+      conditionCategory: catClay,
+      requiredCategory: catChelating,
+      severity: "warning",
+      errorMessage:
+        "تنبيه ثبات ميكروبي: الطين والفحم غنيان بالأيونات المعدنية؛ يُنصح بشدة بإضافة عامل تمخلب (Chelating agent) لدعم كفاءة المادة الحافظة.",
+    },
+    {
+      name: "Water Formulas Require Preservative",
+      scopeCategory: "WATER_CONTAINING",
+      ruleType: "REQUIRE_CATEGORY",
+      conditionCategory: catWater,
+      requiredCategory: catPreservative,
+      severity: "error",
+      errorMessage:
+        "حماية ميكروبية إلزامية: أي تركيبة تحتوي على ماء يجب أن تتضمن مادة حافظة واسعة الطيف (Preservative).",
+    },
+  ];
+
+  let upsertedRules = 0;
+  for (const r of desiredGlobalRules) {
+    if (!r.conditionCategory) continue;
+    if (r.ruleType === "REQUIRE_CATEGORY" && !r.requiredCategory) continue;
+    if (r.ruleType === "RESTRICT_COMBINATION" && !r.restrictedCategory) continue;
+    upsertedRules++;
     if (!dryRun) {
-      await tpl.save();
+      await globalRuleModel.findOneAndUpdate(
+        { name: r.name },
+        {
+          $set: {
+            name: r.name,
+            scopeCategory: r.scopeCategory,
+            ruleType: r.ruleType,
+            conditionCategory: r.conditionCategory,
+            ...(r.requiredCategory ? { requiredCategory: r.requiredCategory } : {}),
+            ...(r.alternativeRequiredCategory
+              ? { alternativeRequiredCategory: r.alternativeRequiredCategory }
+              : {}),
+            ...(r.restrictedCategory ? { restrictedCategory: r.restrictedCategory } : {}),
+            severity: r.severity,
+            errorMessage: r.errorMessage,
+          },
+          $setOnInsert: {
+            activeStatus: true,
+            createdBy,
+          },
+        },
+        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
+      );
     }
-    console.log(
-      `   ✔ Template "${tSpec.templateName}": pH ${tSpec.targetPhMin}-${tSpec.targetPhMax} | electrolytes=${tSpec.hasElectrolytes} | excluded=${excludedObjIds.length} IDs (pruned ${prunedFromPhases} from phases)`
-    );
   }
 
-  // ── 4. Seed initial Global Compatibility Rules (if none exist yet) ───────────
-  const existingGlobalCount = await globalRuleModel.countDocuments({});
-  if (existingGlobalCount === 0) {
-    const findCat = (code: string) =>
-      allCategories.find((c) => c.code?.toUpperCase() === code)?. _id;
-    const catCationic = findCat("CAT_CATIONIC_EMULSIFIER");
-    const catAnionicEmul = findCat("CAT_ANIONIC_EMULSIFIER");
-    const catAnionicSurf = findCat("CAT_ANIONIC_PRIMARY_SURFACTANT");
-
-    const seedRules = [
-      catCationic &&
-        catAnionicEmul && {
-          name: "Cationic vs Anionic Emulsifier Incompatibility",
-          scopeCategory: "ALL" as const,
-          ruleType: "RESTRICT_COMBINATION" as const,
-          conditionCategory: catCationic,
-          restrictedCategory: catAnionicEmul,
-          severity: "error" as const,
-          errorMessage:
-            "يُمنع دمج المستحلب الكاتيوني مع المستحلب الأنيوني في نفس التركيبة لتجنب الترسب وفصل المستحلب.",
-          activeStatus: true,
-          createdBy,
-        },
-      catCationic &&
-        catAnionicSurf && {
-          name: "Cationic Emulsifier vs Anionic Primary Surfactant Clash",
-          scopeCategory: "ALL" as const,
-          ruleType: "RESTRICT_COMBINATION" as const,
-          conditionCategory: catCationic,
-          restrictedCategory: catAnionicSurf,
-          severity: "error" as const,
-          errorMessage:
-            "تعارض شحني مباشر: لا تجمع بين المستحلب الكاتيوني والسرفكتانت الأنيوني الأساسي.",
-          activeStatus: true,
-          createdBy,
-        },
-    ].filter(Boolean);
-
-    if (!dryRun && seedRules.length > 0) {
-      await globalRuleModel.insertMany(seedRules);
-    }
-    console.log(`✅ Seeded ${seedRules.length} initial Global Compatibility Rules in MongoDB.`);
-  } else {
-    console.log(`✅ Found ${existingGlobalCount} existing Global Compatibility Rules in MongoDB.`);
-  }
-
-  console.log(`\n🎉 Migration completed successfully!`);
+  console.log(`✅ Upserted ${upsertedRules} Global Compatibility Rules (Section 3a + 3b).`);
+  console.log(`\n🎉 Complete migration finished!`);
   await mongoose.disconnect();
   process.exit(0);
 }

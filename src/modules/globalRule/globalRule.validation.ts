@@ -11,6 +11,10 @@ export const createGlobalRuleSchema = z.object({
   ruleType: z.enum(RULE_TYPE_OPTIONS),
   conditionCategory: z.string().length(24, "Invalid condition category ID"),
   requiredCategory: z.string().length(24, "Invalid required category ID").optional(),
+  alternativeRequiredCategory: z
+    .string()
+    .length(24, "Invalid alternative required category ID")
+    .optional(),
   restrictedCategory: z.string().length(24, "Invalid restricted category ID").optional(),
   requiredPhaseName: z.string().min(1).max(100).optional(),
   errorMessage: z.string().min(2, "Error message is required").max(500),
@@ -24,6 +28,7 @@ export const updateGlobalRuleSchema = z.object({
   ruleType: z.enum(RULE_TYPE_OPTIONS).optional(),
   conditionCategory: z.string().length(24).optional(),
   requiredCategory: z.string().length(24).optional(),
+  alternativeRequiredCategory: z.union([z.string().length(24), z.literal(""), z.null()]).optional(),
   restrictedCategory: z.string().length(24).optional(),
   requiredPhaseName: z.string().min(1).max(100).optional(),
   errorMessage: z.string().min(2).max(500).optional(),

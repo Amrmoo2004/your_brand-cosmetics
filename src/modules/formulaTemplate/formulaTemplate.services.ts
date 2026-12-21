@@ -6,6 +6,7 @@ import { BadRequestException } from "../../utilites/response/response.js";
 import { stripUndefined } from "../../utilites/helpers/stripUndefined.js";
 import { hasActivePaidSubscription } from "../../middlewares/subscription.middleware.js";
 import { memoryCache } from "../../utilites/cache/memoryCache.js";
+import { importTemplatesFromJson } from "../../services/templateJsonImport.service.js";
 import * as validation from "./formulaTemplate.validation.js";
 
 /**
@@ -46,6 +47,30 @@ class FormulaTemplateService {
     res.status(201).json({
       message: "Formula Template created successfully",
       template,
+    });
+  };
+
+  importJson = async (req: Request, res: Response, _next: NextFunction): Promise<void> => {
+    const userId = (req as any).user._id;
+    const dryRun = Boolean(req.body?.dryRun);
+    const overridePackageId =
+      typeof req.body?.overridePackageId === "string" && req.body.overridePackageId.length === 24
+        ? req.body.overridePackageId
+        : undefined;
+    const payload = req.body?.data ?? req.body;
+
+    const result = await importTemplatesFromJson({
+      payload,
+      dryRun,
+      overridePackageId,
+      createdBy: userId,
+    });
+
+    res.status(dryRun ? 200 : 201).json({
+      message: dryRun
+        ? `Dry-run validated ${result.totalTemplates} template(s)`
+        : `Successfully imported ${result.totalTemplates} template(s) into MongoDB`,
+      ...result,
     });
   };
 

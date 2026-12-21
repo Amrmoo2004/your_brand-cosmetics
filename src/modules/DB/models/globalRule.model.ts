@@ -8,6 +8,11 @@ import {
 
 export const GLOBAL_RULE_SCOPES = [
   "ALL",
+  "AQUEOUS_CLEAR",
+  "FOAMING_WASH",
+  "ANHYDROUS",
+  "EMULSION",
+  "WATER_CONTAINING",
   "Skincare",
   "Haircare",
   "Organic",
@@ -22,6 +27,7 @@ export interface IGlobalRule extends Document {
   ruleType: RuleType;
   conditionCategory: mongoose.Types.ObjectId;
   requiredCategory?: mongoose.Types.ObjectId;
+  alternativeRequiredCategory?: mongoose.Types.ObjectId;
   restrictedCategory?: mongoose.Types.ObjectId;
   requiredPhaseName?: string;
   errorMessage: string;
@@ -53,6 +59,10 @@ const globalRuleSchema = new Schema<IGlobalRule>(
       required: true,
     },
     requiredCategory: {
+      type: Schema.Types.ObjectId,
+      ref: "IngredientCategory",
+    },
+    alternativeRequiredCategory: {
       type: Schema.Types.ObjectId,
       ref: "IngredientCategory",
     },

@@ -7,6 +7,14 @@ import { requireActiveSubscription } from "../../middlewares/subscription.middle
 
 const router = Router();
 
+// Admins can bulk-import & schema-link templates from JSON (dry-run preview + live upsert)
+router.post(
+  "/import-json",
+  protect,
+  restrictTo("admin"),
+  formulaTemplateService.importJson
+);
+
 // Admins can create templates
 router.post(
   "/",
