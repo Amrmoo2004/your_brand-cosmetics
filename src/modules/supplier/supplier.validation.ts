@@ -3,13 +3,12 @@ import {
   SUPPLIER_SPECIALTY_OPTIONS,
   SUPPLIER_STATUS_OPTIONS,
 } from "../DB/models/supplier.model.js";
+import {
+  zodSafeOptionalHttpUrl,
+  zodSafeRasterImage,
+} from "../../utilites/security/inputGuards.js";
 
-const optionalUrl = z
-  .string()
-  .trim()
-  .max(300)
-  .optional()
-  .transform((v) => (v && v.length > 0 ? v : undefined));
+const optionalUrl = zodSafeOptionalHttpUrl(300);
 
 export const submitSupplierSchema = z.object({
   companyName: z.string().trim().min(2, "Company name is required").max(160),
@@ -36,7 +35,7 @@ export const submitSupplierSchema = z.object({
       return [];
     }),
   description: z.string().trim().max(2000).optional(),
-  logoUrl: z.string().trim().max(500).optional(),
+  logoUrl: zodSafeRasterImage(450_000).optional(),
 });
 
 export const adminCreateSupplierSchema = submitSupplierSchema.extend({

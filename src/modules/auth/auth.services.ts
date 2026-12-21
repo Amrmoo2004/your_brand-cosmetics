@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { Request, Response, NextFunction } from "express";
 import * as validation from "./auth.validaiton.js";
 import { userModel } from "../DB/models/user.model.js";
@@ -19,8 +20,12 @@ import {
 } from "../../utilites/token/cookie.js";
 import { emailEmitter } from "../../utilites/events/email.event.js";
 import { OAuth2Client } from "google-auth-library";
+import { isSafeRasterImageSource, safeStringEqual } from "../../utilites/security/inputGuards.js";
 
-const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
+const generateOTP = () => crypto.randomInt(100000, 1000000).toString();
+const MAX_OTP_ATTEMPTS = 5;
+const OTP_ATTEMPT_TTL_MS = 15 * 60 * 1000;
+const OTP_COOLDOWN_MS = 60 * 1000;
 
 class AuthService {
   constructor() { }
@@ -95,14 +100,25 @@ class AuthService {
       throw new BadRequestException("Email is already verified");
     }
 
-    if (user.otp !== data.otp) {
-      throw new BadRequestException("Invalid OTP");
-    }
-
     if (!user.otpExpiresAt || user.otpExpiresAt < new Date()) {
       throw new BadRequestException("OTP has expired. Please request a new one.");
     }
 
+    const failKey = `otp:verify:fail:${data.email.toLowerCase()}`;
+    if (!user.otp || !safeStringEqual(user.otp, data.otp)) {
+      const fails = (memoryCache.get<number>(failKey) || 0) + 1;
+      memoryCache.set(failKey, fails, OTP_ATTEMPT_TTL_MS);
+      if (fails >= MAX_OTP_ATTEMPTS) {
+        user.otp = undefined;
+        user.otpExpiresAt = undefined;
+        await user.save();
+        memoryCache.delete(failKey);
+        throw new BadRequestException("Too many invalid OTP attempts. Please request a new OTP.");
+      }
+      throw new BadRequestException("Invalid OTP");
+    }
+
+    memoryCache.delete(failKey);
     user.isVerified = true;
     user.otp = undefined;
     user.otpExpiresAt = undefined;
@@ -147,10 +163,23 @@ class AuthService {
 
   forgotPassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const data = validation.forgotPasswordSchema.parse(req.body);
+    const normalizedEmail = data.email.toLowerCase();
 
-    const user = await userModel.findOne({ email: data.email });
+    const user = await userModel.findOne({ email: normalizedEmail });
     if (!user) {
-      throw new BadRequestException("If the email exists, an OTP will be sent.");
+      // Uniform 200 response prevents account enumeration
+      res.status(200).json({
+        message: "If the email exists, an OTP has been sent.",
+      });
+      return;
+    }
+
+    const cooldownKey = `otp:cooldown:${normalizedEmail}`;
+    if (memoryCache.get<boolean>(cooldownKey)) {
+      res.status(200).json({
+        message: "If the email exists, an OTP has been sent.",
+      });
+      return;
     }
 
     const otp = generateOTP();
@@ -160,6 +189,9 @@ class AuthService {
     user.otpExpiresAt = otpExpiresAt;
     await user.save();
 
+    memoryCache.set(cooldownKey, true, OTP_COOLDOWN_MS);
+    memoryCache.delete(`otp:reset:fail:${normalizedEmail}`);
+
     emailEmitter.emit("sendResetPasswordEmail", user.email, otp);
 
     res.status(200).json({
@@ -167,26 +199,100 @@ class AuthService {
     });
   };
 
-  resetPassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const data = validation.resetPasswordSchema.parse(req.body);
+  verifyResetOtp = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const data = validation.verifyResetOtpSchema.parse(req.body);
+    const normalizedEmail = data.email.toLowerCase();
 
-    const user = await userModel.findOne({ email: data.email });
+    const user = await userModel.findOne({ email: normalizedEmail });
     if (!user) {
       throw new BadRequestException("Invalid email or OTP");
     }
 
-    if (user.otp !== data.otp) {
-      throw new BadRequestException("Invalid OTP");
+    if (
+      !user.otp ||
+      user.otp.startsWith("RST:") ||
+      !user.otpExpiresAt ||
+      user.otpExpiresAt < new Date()
+    ) {
+      throw new BadRequestException("OTP has expired or was already used. Please request a new one.");
     }
 
-    if (!user.otpExpiresAt || user.otpExpiresAt < new Date()) {
-      throw new BadRequestException("OTP has expired. Please request a new one.");
+    const failKey = `otp:reset:fail:${normalizedEmail}`;
+    if (!safeStringEqual(user.otp, data.otp)) {
+      const fails = (memoryCache.get<number>(failKey) || 0) + 1;
+      memoryCache.set(failKey, fails, OTP_ATTEMPT_TTL_MS);
+      if (fails >= MAX_OTP_ATTEMPTS) {
+        user.otp = undefined;
+        user.otpExpiresAt = undefined;
+        await user.save();
+        memoryCache.delete(failKey);
+        throw new BadRequestException(
+          "Too many invalid OTP attempts. OTP invalidated — please request a new one."
+        );
+      }
+      throw new BadRequestException("Invalid OTP code");
     }
 
+    memoryCache.delete(failKey);
+
+    // Burn the 6-digit OTP immediately and issue a single-use 256-bit resetToken valid for 10 minutes
+    const resetToken = crypto.randomBytes(32).toString("hex");
+    user.otp = `RST:${hashToken(resetToken)}`;
+    user.otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    await user.save();
+
+    res.status(200).json({
+      message: "OTP verified successfully. You may now set your new password.",
+      resetToken,
+    });
+  };
+
+  resetPassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const data = validation.resetPasswordSchema.parse(req.body);
+    const normalizedEmail = data.email.toLowerCase();
+
+    const user = await userModel.findOne({ email: normalizedEmail });
+    if (!user) {
+      throw new BadRequestException("Invalid email or reset session");
+    }
+
+    if (!user.otp || !user.otpExpiresAt || user.otpExpiresAt < new Date()) {
+      throw new BadRequestException("Reset session has expired. Please request a new OTP.");
+    }
+
+    const failKey = `otp:reset:fail:${normalizedEmail}`;
+
+    if (data.resetToken) {
+      const expectedStored = `RST:${hashToken(data.resetToken)}`;
+      if (!user.otp.startsWith("RST:") || !safeStringEqual(user.otp, expectedStored)) {
+        throw new BadRequestException("Invalid or expired reset session. Please verify a new OTP.");
+      }
+    } else if (data.otp) {
+      if (user.otp.startsWith("RST:") || !safeStringEqual(user.otp, data.otp)) {
+        const fails = (memoryCache.get<number>(failKey) || 0) + 1;
+        memoryCache.set(failKey, fails, OTP_ATTEMPT_TTL_MS);
+        if (fails >= MAX_OTP_ATTEMPTS) {
+          user.otp = undefined;
+          user.otpExpiresAt = undefined;
+          await user.save();
+          memoryCache.delete(failKey);
+          throw new BadRequestException(
+            "Too many invalid OTP attempts. OTP invalidated — please request a new one."
+          );
+        }
+        throw new BadRequestException("Invalid email or OTP");
+      }
+    } else {
+      throw new BadRequestException("Reset token is required");
+    }
+
+    memoryCache.delete(failKey);
     const hashedPassword = await generatehash({ plaintext: data.newPassword });
     user.password = hashedPassword;
     user.otp = undefined;
     user.otpExpiresAt = undefined;
+    // Invalidate existing refresh sessions upon password reset
+    user.refreshTokenHash = undefined;
     await user.save();
 
     res.status(200).json({
@@ -364,26 +470,36 @@ class AuthService {
 
   updateMe = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const userId = (req as any).user._id;
-    const { firstName, lastName, companyName, country, phone, avatarUrl } = req.body || {};
+    const data = validation.updateMeSchema.parse(req.body || {});
     const update: Record<string, any> = {};
-    if (typeof firstName === "string" && firstName.trim()) update.firstName = firstName.trim();
-    if (typeof lastName === "string" && lastName.trim()) update.lastName = lastName.trim();
-    if (typeof companyName === "string" && companyName.trim()) update.companyName = companyName.trim();
-    if (typeof country === "string" && country.trim()) update.country = country.trim();
-    if (typeof phone === "string") update.phone = phone.trim();
-    if (typeof avatarUrl === "string") {
-      const trimmed = avatarUrl.trim();
-      if (
-        trimmed === "" ||
-        ((trimmed.startsWith("data:image/") || trimmed.startsWith("https://")) &&
-          trimmed.length <= 450000)
-      ) {
-        update.avatarUrl = trimmed;
+
+    if (typeof data.firstName === "string" && data.firstName.trim()) {
+      update.firstName = data.firstName.trim();
+    }
+    if (typeof data.lastName === "string" && data.lastName.trim()) {
+      update.lastName = data.lastName.trim();
+    }
+    if (typeof data.companyName === "string" && data.companyName.trim()) {
+      update.companyName = data.companyName.trim();
+    }
+    if (typeof data.country === "string" && data.country.trim()) {
+      update.country = data.country.trim();
+    }
+    if (typeof data.phone === "string") {
+      update.phone = data.phone.trim();
+    }
+    if (typeof data.avatarUrl === "string") {
+      const trimmed = data.avatarUrl.trim();
+      if (!isSafeRasterImageSource(trimmed, 350_000)) {
+        throw new BadRequestException(
+          "Invalid avatar image. Only JPEG, PNG, or WebP images up to 350 KB (or HTTPS URLs) are permitted."
+        );
       }
+      update.avatarUrl = trimmed;
     }
 
     const user = await userModel
-      .findByIdAndUpdate(userId, { $set: update }, { returnDocument: "after" })
+      .findByIdAndUpdate(userId, { $set: update }, { returnDocument: "after", runValidators: true })
       .select("-password -otp -otpExpiresAt -cardToken");
 
     if (!user) {

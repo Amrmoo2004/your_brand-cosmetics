@@ -10,6 +10,7 @@ import {
 import { subscriptionPackageModel } from "../modules/DB/models/subscriptionPackage.model.js";
 import { memoryCache } from "../utilites/cache/memoryCache.js";
 import { BadRequestException } from "../utilites/response/response.js";
+import { sanitizePayload } from "../utilites/security/inputGuards.js";
 
 function normalizeKey(str?: string): string {
   return String(str || "")
@@ -234,6 +235,13 @@ export interface ImportedTemplateReport {
 export async function importTemplatesFromJson(opts: ImportJsonOptions) {
   const { payload, dryRun, overridePackageId, createdBy } = opts;
 
+  if (!payload || typeof payload !== "object") {
+    throw new BadRequestException("Invalid JSON payload: expected a JSON object or array.");
+  }
+
+  // Strip any prototype-pollution / NoSQL operator keys & cap nesting depth
+  sanitizePayload(payload, 0, 12);
+
   let rawTemplates: any[] = [];
   if (Array.isArray(payload)) {
     rawTemplates = payload;
@@ -251,6 +259,10 @@ export async function importTemplatesFromJson(opts: ImportJsonOptions) {
 
   if (rawTemplates.length > 100) {
     throw new BadRequestException("Maximum 100 templates allowed per single JSON upload.");
+  }
+
+  if (overridePackageId && !/^[a-fA-F0-9]{24}$/.test(String(overridePackageId))) {
+    throw new BadRequestException("Invalid overridePackageId format.");
   }
 
   const [allPackages, allCategories, allPhases, allIngredients] = await Promise.all([
@@ -393,15 +405,28 @@ export async function importTemplatesFromJson(opts: ImportJsonOptions) {
     const warnings: string[] = [];
     const errors: string[] = [];
 
-    const templateName = String(tpl.templateName || tpl.name || "").trim();
-    const category = String(tpl.category || "Skincare").trim();
-    const formulaType = String(tpl.formulaType || "Formulation").trim();
+    const templateName = String(tpl.templateName || tpl.name || "").trim().slice(0, 200);
+    const category = String(tpl.category || "Skincare").trim().slice(0, 80);
+    const formulaType = String(tpl.formulaType || "Formulation").trim().slice(0, 100);
 
     if (!templateName) {
       errors.push(`Template #${tIdx + 1} is missing "templateName".`);
     }
     if (!Array.isArray(tpl.phases) || tpl.phases.length === 0) {
       errors.push(`"${templateName || `#${tIdx + 1}`}" has no phases.`);
+    } else if (tpl.phases.length > 12) {
+      errors.push(`"${templateName || `#${tIdx + 1}`}" exceeds maximum 12 phases.`);
+    }
+    if (Array.isArray(tpl.methodSteps) && tpl.methodSteps.length > 30) {
+      errors.push(`"${templateName || `#${tIdx + 1}`}" exceeds maximum 30 methodSteps.`);
+    }
+    for (const phCheck of Array.isArray(tpl.phases) ? tpl.phases : []) {
+      if (Array.isArray(phCheck?.allowedCategories) && phCheck.allowedCategories.length > 25) {
+        errors.push(`"${templateName}": phase exceeds maximum 25 allowedCategories.`);
+      }
+      if (Array.isArray(phCheck?.ingredients) && phCheck.ingredients.length > 80) {
+        errors.push(`"${templateName}": phase exceeds maximum 80 direct ingredients.`);
+      }
     }
 
     // Resolve Package
@@ -757,7 +782,10 @@ export async function importTemplatesFromJson(opts: ImportJsonOptions) {
     }
 
     const cleanMethodSteps = Array.isArray(tpl.methodSteps)
-      ? tpl.methodSteps.map((s: any) => String(s || "").trim()).filter(Boolean)
+      ? tpl.methodSteps
+          .slice(0, 30)
+          .map((s: any) => String(s || "").trim().slice(0, 1500))
+          .filter(Boolean)
       : [];
 
     let existingDoc: { _id: any } | null = null;

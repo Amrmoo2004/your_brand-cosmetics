@@ -163,8 +163,9 @@ class PaymentService {
 
     // The browser can send anything, so the redirect must be proven authentic by Kashier's
     // HMAC signature (keyed with the Payment API Key) — in BOTH test and live mode.
-    // Escape hatch for troubleshooting in TEST mode only: KASHIER_ALLOW_UNSIGNED_REDIRECT=true
+    // Escape hatch for troubleshooting in local TEST mode ONLY (never in production or live mode)
     const allowUnsigned =
+      process.env.NODE_ENV !== "production" &&
       mode !== "live" &&
       String(process.env.KASHIER_ALLOW_UNSIGNED_REDIRECT || "").toLowerCase() === "true";
 
@@ -627,10 +628,10 @@ class PaymentService {
    */
   getOrderById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const userId = (req as any).user._id;
-    const orderId = req.params.orderId;
+    const orderId = String(req.params.orderId || "").trim();
 
-    if (!orderId) {
-      throw new BadRequestException("Order ID is required");
+    if (!orderId || !/^[a-fA-F0-9]{24}$/.test(orderId)) {
+      throw new BadRequestException("Valid Order ID is required");
     }
 
     const order = await orderModel

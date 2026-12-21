@@ -22,23 +22,13 @@ import globalRuleRouter from "./modules/globalRule/globalRule.controller.js";
 import { blogService } from "./modules/blog/blog.services.js";
 import { paymentService } from "./modules/payment/payment.services.js";
 import { startSubscriptionCron } from "./services/subscriptionCron.js";
+import { sanitizePayload } from "./utilites/security/inputGuards.js";
 import swaggerUi from "swagger-ui-express";
 import fs from "fs";
 
 const swaggerDocument = JSON.parse(
     fs.readFileSync(new URL("../swagger.json", import.meta.url), "utf8")
 );
-
-const sanitizeObject = (obj: any): void => {
-    if (!obj || typeof obj !== "object") return;
-    for (const key of Object.keys(obj)) {
-        if (key.startsWith("$") || key.includes(".")) {
-            delete obj[key];
-            continue;
-        }
-        sanitizeObject(obj[key]);
-    }
-};
 
 export const bootstrap = async (): Promise<express.Application> => {
     dotenv.config();
@@ -48,20 +38,29 @@ export const bootstrap = async (): Promise<express.Application> => {
     app.disable("x-powered-by");
     app.set("trust proxy", 1);
 
-    const allowedOrigins = (process.env.CORS_ORIGIN || "")
+    const configuredOrigins = (process.env.CORS_ORIGIN || "")
         .split(",")
         .map((o) => o.trim().replace(/\/$/, ""))
         .filter(Boolean);
+
+    const allowedOrigins =
+        isProd && (configuredOrigins.length === 0 || configuredOrigins.includes("*"))
+            ? ["https://yourbrandformulator.com", "https://www.yourbrandformulator.com"]
+            : configuredOrigins;
+
+    const isOriginAllowed = (origin: string): boolean => {
+        if (allowedOrigins.length === 0 || (!isProd && allowedOrigins.includes("*"))) {
+            return true;
+        }
+        const normalized = origin.replace(/\/$/, "");
+        return allowedOrigins.includes(normalized);
+    };
 
     const corsOptions: cors.CorsOptions = {
         origin: (origin, callback) => {
             // Allow requests with no Origin (e.g. Kashier webhooks, curl, healthchecks)
             if (!origin) return callback(null, true);
-            if (allowedOrigins.length === 0 || allowedOrigins.includes("*")) {
-                return callback(null, true);
-            }
-            const normalized = origin.replace(/\/$/, "");
-            if (allowedOrigins.includes(normalized)) {
+            if (isOriginAllowed(origin)) {
                 return callback(null, true);
             }
             return callback(new Error(`CORS blocked for origin: ${origin}`));
@@ -103,21 +102,72 @@ export const bootstrap = async (): Promise<express.Application> => {
         max: 30,
         standardHeaders: true,
         legacyHeaders: false,
-        skip: (req) => req.method === "OPTIONS",
-        message: { success: false, message: "Too many login attempts, please try again later." },
+        skip: (req) => req.method === "OPTIONS" || req.path === "/me" || req.path === "/refresh",
+        message: { success: false, message: "Too many authentication attempts, please try again later." },
     });
     app.use("/auth", authLimiter);
 
-    // ── Body Parsers & NoSQL Injection Sanitizer ─────────────────────────────────
+    const strictOtpLimiter = rateLimit({
+        windowMs: 15 * 60 * 1000,
+        max: 10,
+        standardHeaders: true,
+        legacyHeaders: false,
+        skip: (req) => req.method === "OPTIONS",
+        message: { success: false, message: "Too many OTP or password reset attempts. Please wait 15 minutes." },
+    });
+    app.use("/auth/forgot-password", strictOtpLimiter);
+    app.use("/auth/verify-reset-otp", strictOtpLimiter);
+    app.use("/auth/reset-password", strictOtpLimiter);
+    app.use("/auth/verify-email", strictOtpLimiter);
+
+    const publicSubmissionLimiter = rateLimit({
+        windowMs: 15 * 60 * 1000,
+        max: 12,
+        standardHeaders: true,
+        legacyHeaders: false,
+        skip: (req) => req.method !== "POST",
+        message: { success: false, message: "Too many submissions from this IP, please try again later." },
+    });
+    app.use("/api/contact", publicSubmissionLimiter);
+    app.use("/api/suppliers/apply", publicSubmissionLimiter);
+    app.use("/api/newsletter/subscribe", publicSubmissionLimiter);
+
+    // ── Body Parsers (Scoped Limits) & NoSQL / Prototype Pollution Sanitizer ─────
+    const adminUploadJsonParser = express.json({ limit: "6mb" });
+    app.use("/api/blogs", adminUploadJsonParser);
+    app.use("/api/templates/import-json", adminUploadJsonParser);
+
     app.use(
         express.json({
-            limit: "10mb",
-            verify: (req: any, res, buf) => {
+            limit: "1mb",
+            verify: (req: any, _res, buf) => {
                 req.rawBody = buf;
             },
         })
     );
-    app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+    app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+
+    // CSRF Origin guard for state-changing cookie-authenticated requests
+    app.use((req: Request, res: Response, next: NextFunction) => {
+        if (
+            req.method === "GET" ||
+            req.method === "HEAD" ||
+            req.method === "OPTIONS" ||
+            req.path === "/api/webhooks/kashier" ||
+            req.path === "/api/payments/webhook"
+        ) {
+            return next();
+        }
+        const hasAuthCookie =
+            typeof req.headers.cookie === "string" &&
+            (req.headers.cookie.includes("ybc_access=") || req.headers.cookie.includes("ybc_refresh="));
+        const origin = req.headers.origin;
+        if (hasAuthCookie && origin && !isOriginAllowed(origin)) {
+            res.status(403).json({ err_message: "Cross-origin state-changing request blocked" });
+            return;
+        }
+        next();
+    });
 
     app.use((req: Request, _res: Response, next: NextFunction) => {
         // Keep Kashier webhook body intact for HMAC signature verification
@@ -127,9 +177,9 @@ export const bootstrap = async (): Promise<express.Application> => {
         ) {
             return next();
         }
-        sanitizeObject(req.body);
-        sanitizeObject(req.query);
-        sanitizeObject(req.params);
+        sanitizePayload(req.body);
+        sanitizePayload(req.query);
+        sanitizePayload(req.params);
         next();
     });
 

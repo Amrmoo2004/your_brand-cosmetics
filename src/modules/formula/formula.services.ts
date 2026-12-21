@@ -109,8 +109,12 @@ class FormulaService {
   };
 
   createFromTemplate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const { templateId } = req.params;
+    const templateId = String(req.params.templateId || "").trim();
+    if (!/^[a-fA-F0-9]{24}$/.test(templateId)) {
+      throw new BadRequestException("Invalid template ID");
+    }
     const userId = (req as any).user._id;
+    const isAdmin = (req as any).user.role === "admin";
 
     const { formulaTemplateModel } = await import("../DB/models/formulaTemplate.model.js");
     const template = await formulaTemplateModel.findById(templateId).lean();
@@ -119,57 +123,152 @@ class FormulaService {
       throw new BadRequestException("Formula Template not found");
     }
 
-    // Require an active paid subscription covering this template's package (admins exempt)
-    if ((req as any).user.role !== "admin") {
+    let consumedFreeTrial = false;
+
+    // Access check:
+    // - Admins bypass
+    // - Active paid subscribers must own the template's package
+    // - Non-paid users with an available Free Trial (freeTrialFormulasUsed < 1) can create
+    //   1 formula using the designated Free Trial template completely isolated from payment.
+    if (!isAdmin) {
       const { userModel } = await import("../DB/models/user.model.js");
       const { hasActivePaidSubscription } = await import(
         "../../middlewares/subscription.middleware.js"
       );
+      const { getDesignatedTrialTemplateId } = await import(
+        "../formulaTemplate/formulaTemplate.services.js"
+      );
+      const { memoryCache } = await import("../../utilites/cache/memoryCache.js");
+
       const user = await userModel
         .findById(userId)
-        .select("planStatus subscriptionEndDate purchasedPackages")
+        .select("planStatus subscriptionEndDate purchasedPackages freeTrialFormulasUsed")
         .lean();
+
       const hasPaid = hasActivePaidSubscription(user);
       const purchasedPackages = user?.purchasedPackages?.map(String) || [];
 
-      if (!hasPaid) {
-        throw new BadRequestException(
-          "Please purchase the subscription package to create and save formulas."
-        );
-      }
+      if (hasPaid) {
+        if (
+          template.packageId &&
+          !purchasedPackages.includes(String(template.packageId))
+        ) {
+          throw new BadRequestException(
+            "You have not purchased the package containing this template. Please subscribe to unlock it."
+          );
+        }
+      } else {
+        const isExpiredPaid =
+          user?.planStatus === "expired" ||
+          Boolean(
+            user?.subscriptionEndDate &&
+              new Date() > new Date(user.subscriptionEndDate)
+          );
+        if (isExpiredPaid) {
+          throw new BadRequestException(
+            "Your subscription has expired. Please renew your plan to create new formulas."
+          );
+        }
 
-      if (
-        template.packageId &&
-        !purchasedPackages.includes(String(template.packageId))
-      ) {
-        throw new BadRequestException(
-          "You have not purchased the package containing this template. Please subscribe to unlock it."
+        const trialId = await getDesignatedTrialTemplateId();
+        if (!trialId || String(template._id) !== trialId) {
+          throw new BadRequestException(
+            "This template requires a paid subscription package. Your free trial applies to the designated Free Trial template."
+          );
+        }
+
+        // Atomically consume the 1 free trial slot (prevents race-condition abuse)
+        const updatedTrialUser = await userModel.findOneAndUpdate(
+          {
+            _id: userId,
+            $or: [
+              { freeTrialFormulasUsed: { $lt: 1 } },
+              { freeTrialFormulasUsed: { $exists: false } },
+            ],
+          },
+          { $inc: { freeTrialFormulasUsed: 1 } },
+          { returnDocument: "after" }
         );
+
+        if (!updatedTrialUser) {
+          throw new BadRequestException(
+            "You have already used your 1 free trial formula. Please subscribe to a package to create more formulas."
+          );
+        }
+
+        consumedFreeTrial = true;
+        memoryCache.delete(`auth:user:${String(userId)}`);
+        memoryCache.delete(`subscription:${String(userId)}`);
       }
     }
 
-    // Clone the template phases into an empty formula structure
-    const clonedPhases = template.phases.map((p) => ({
-      ...(p.phaseId ? { phaseId: p.phaseId } : {}),
-      phaseName: p.phaseName,
-      ingredients: [], // User will fill these in via update
-    }));
+    // Parse optional custom name, batch size, and submitted ingredients from FormulaSummary
+    const rawName =
+      typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 200) : "";
+    const parsedBatch = Number(req.body?.batchSize);
+    const hasCustomBatch = Number.isFinite(parsedBatch) && parsedBatch > 0;
+    const targetBatchSize = hasCustomBatch ? Math.min(parsedBatch, 1_000_000) : 1000;
+    const measurementUnit = "g" as const;
+
+    const submittedIngredients = Array.isArray(req.body?.ingredients)
+      ? req.body.ingredients
+      : [];
+
+    // Group submitted ingredients by phaseId (template phase _id or fallback index)
+    const ingByPhaseKey = new Map<
+      string,
+      { ingredientId: string; targetPercentage: number; calculatedWeight: number }[]
+    >();
+    for (const item of submittedIngredients) {
+      const ingId = String(item?.ingredientId || "").trim();
+      if (!/^[a-fA-F0-9]{24}$/.test(ingId)) continue;
+      const pct = Number(item?.percentage ?? item?.targetPercentage ?? 0);
+      if (!Number.isFinite(pct) || pct < 0 || pct > 100) continue;
+      const pKey = String(item?.phaseId || "");
+      const weight = Number(((pct / 100) * targetBatchSize).toFixed(3));
+      if (!ingByPhaseKey.has(pKey)) ingByPhaseKey.set(pKey, []);
+      ingByPhaseKey.get(pKey)!.push({
+        ingredientId: ingId,
+        targetPercentage: Number(pct.toFixed(4)),
+        calculatedWeight: weight,
+      });
+    }
+
+    // Clone the template phases and attach any submitted ingredients
+    const clonedPhases = template.phases.map((p: any, idx: number) => {
+      const tplPhaseIdStr = p._id ? String(p._id) : `phase-${idx}`;
+      const phaseIngredients =
+        ingByPhaseKey.get(tplPhaseIdStr) ||
+        ingByPhaseKey.get(`phase-${idx}`) ||
+        [];
+      return {
+        ...(p.phaseId ? { phaseId: p.phaseId } : {}),
+        phaseName: p.phaseName,
+        ingredients: phaseIngredients,
+      };
+    });
 
     const formula = await formulaModel.create(
       stripUndefined({
-        formulaName: `${template.templateName} (My Copy)`,
+        formulaName: rawName || `${template.templateName} (My Copy)`,
         category: template.category,
         formulaType: template.formulaType,
         templateId: template._id,
+        targetpHMin: template.targetPhMin ?? undefined,
+        targetpHMax: template.targetPhMax ?? undefined,
         phases: clonedPhases,
         createdBy: userId,
         status: "Draft",
-        targetBatchSize: 1, // Default
+        targetBatchSize,
+        measurementUnit,
       }) as any
     );
 
     res.status(201).json({
-      message: "Formula cloned from template successfully",
+      message: consumedFreeTrial
+        ? "Free trial formula saved successfully"
+        : "Formula cloned from template successfully",
+      isFreeTrial: consumedFreeTrial,
       formula,
     });
   };
@@ -221,6 +320,11 @@ class FormulaService {
     const existing = await formulaModel.findOne(filter);
     if (!existing) {
       throw new BadRequestException("Formula not found or you do not have permission");
+    }
+
+    // Prevent non-admin users from tampering with templateId to bypass package/template rules
+    if ((req as any).user?.role !== "admin") {
+      delete (data as any).templateId;
     }
 
     let phases = data.phases;
@@ -334,19 +438,50 @@ class FormulaService {
     const { status } = validation.updateFormulaStatusSchema.parse(req.body);
     const filter = this.getOwnershipFilter(id, req);
 
-    const formula = await formulaModel.findOneAndUpdate(
-      filter,
-      { status },
-      { new: true }
-    );
-
-    if (!formula) {
+    const existing = await formulaModel.findOne(filter);
+    if (!existing) {
       throw new BadRequestException("Formula not found or you do not have permission");
     }
 
+    // Prevent marking incomplete/invalid formulas as Approved via direct API tampering
+    if (status === "Approved") {
+      const hasIngredients = existing.phases.some(
+        (p) => Array.isArray(p.ingredients) && p.ingredients.length > 0
+      );
+      if (!hasIngredients) {
+        throw new BadRequestException("Cannot approve an empty formula with no ingredients");
+      }
+
+      const checks = await validateFormula(
+        {
+          targetpHMin: existing.targetpHMin ?? undefined,
+          targetpHMax: existing.targetpHMax ?? undefined,
+          phases: existing.phases.map((p) => ({
+            phaseName: p.phaseName,
+            ingredients: (p.ingredients || []).map((i) => ({
+              ingredientId: i.ingredientId.toString(),
+              targetPercentage: i.targetPercentage,
+            })),
+          })),
+        },
+        existing.templateId?.toString()
+      );
+
+      const hasErrors = checks.some((c) => c.status === "error");
+      const totalCheck = checks.find((c) => c.name === "Total formula equals 100%");
+      if (hasErrors || (totalCheck && totalCheck.status !== "success")) {
+        throw new BadRequestException(
+          "Formula cannot be marked Approved while it has validation errors or does not total 100%"
+        );
+      }
+    }
+
+    existing.status = status;
+    await existing.save();
+
     res.status(200).json({
       message: "Formula status updated successfully",
-      formula,
+      formula: existing,
     });
   };
 

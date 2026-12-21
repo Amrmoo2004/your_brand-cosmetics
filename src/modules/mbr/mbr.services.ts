@@ -11,6 +11,12 @@ import * as validation from "./mbr.validation.js";
 class MbrService {
   constructor() {}
 
+  private getOwnershipFilter(id: string, req: Request) {
+    const userId = (req as any).user._id;
+    const userRole = (req as any).user.role;
+    return userRole === "admin" ? { _id: id } : { _id: id, createdBy: userId };
+  }
+
   private generateMbrCode = async (): Promise<string> => {
     const year = new Date().getFullYear();
     const lastMbr = await mbrModel
@@ -49,11 +55,16 @@ class MbrService {
   create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const data = validation.createMbrSchema.parse(req.body);
     const userId = (req as any).user._id;
+    const userRole = (req as any).user.role;
 
-    // Verify formula exists
-    const formula = await formulaModel.findById(data.formulaId).lean();
+    // Verify formula exists AND belongs to the requesting user (unless admin)
+    const formulaFilter =
+      userRole === "admin"
+        ? { _id: data.formulaId }
+        : { _id: data.formulaId, createdBy: userId };
+    const formula = await formulaModel.findOne(formulaFilter).lean();
     if (!formula) {
-      throw new BadRequestException("Formula not found");
+      throw new BadRequestException("Formula not found or you do not have permission");
     }
 
     const mbrCode = await this.generateMbrCode();
@@ -180,14 +191,15 @@ class MbrService {
 
   getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const { id } = validation.mbrIdParamSchema.parse(req.params);
+    const filter = this.getOwnershipFilter(id, req);
 
     const mbr = await mbrModel
-      .findById(id)
+      .findOne(filter)
       .populate("formulaId", "formulaName category formulaType")
       .lean();
 
     if (!mbr) {
-      throw new BadRequestException("MBR not found");
+      throw new BadRequestException("MBR not found or you do not have permission");
     }
 
     res.status(200).json({
@@ -199,10 +211,11 @@ class MbrService {
   saveProgress = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const { id } = validation.mbrIdParamSchema.parse(req.params);
     const data = validation.updateMbrSchema.parse(req.body);
+    const filter = this.getOwnershipFilter(id, req);
 
-    const existing = await mbrModel.findById(id);
+    const existing = await mbrModel.findOne(filter);
     if (!existing) {
-      throw new BadRequestException("MBR not found");
+      throw new BadRequestException("MBR not found or you do not have permission");
     }
 
     // Increment revision on each save
@@ -259,8 +272,8 @@ class MbrService {
         0
       );
 
-      const mbr = await mbrModel.findByIdAndUpdate(
-        id,
+      const mbr = await mbrModel.findOneAndUpdate(
+        filter,
         stripUndefined({
           ...data,
           phases: updatedPhases,
@@ -279,8 +292,8 @@ class MbrService {
     }
 
     // Simple update without phase recalculation
-    const mbr = await mbrModel.findByIdAndUpdate(
-      id,
+    const mbr = await mbrModel.findOneAndUpdate(
+      filter,
       stripUndefined({ ...data, revision: newRevision } as any),
       { new: true }
     );
@@ -293,10 +306,11 @@ class MbrService {
 
   delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const { id } = validation.mbrIdParamSchema.parse(req.params);
+    const filter = this.getOwnershipFilter(id, req);
 
-    const mbr = await mbrModel.findByIdAndDelete(id);
+    const mbr = await mbrModel.findOneAndDelete(filter);
     if (!mbr) {
-      throw new BadRequestException("MBR not found");
+      throw new BadRequestException("MBR not found or you do not have permission");
     }
 
     res.status(200).json({
