@@ -44,8 +44,9 @@ class AuthService {
 
   signup = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const data = validation.signupSchema.parse(req.body);
+    const normalizedEmail = data.email.trim().toLowerCase();
 
-    const existingUser = await userModel.findOne({ email: data.email });
+    const existingUser = await userModel.findOne({ email: normalizedEmail });
     if (existingUser) {
       throw new BadRequestException("Email is already registered");
     }
@@ -59,7 +60,7 @@ class AuthService {
       lastName: data.lastName,
       companyName: data.companyName,
       country: data.country,
-      email: data.email,
+      email: normalizedEmail,
       password: hashedPassword,
       otp,
       otpExpiresAt,
@@ -131,17 +132,29 @@ class AuthService {
 
   login = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const data = validation.loginSchema.parse(req.body);
+    const normalizedEmail = data.email.trim().toLowerCase();
 
-    const user = await userModel.findOne({ email: data.email });
+    const user = await userModel.findOne({ email: normalizedEmail });
     if (!user) {
       throw new BadRequestException("Invalid credentials");
     }
 
-    // if (!user.isVerified) {
-    //   throw new BadRequestException("Please verify your email first before logging in.");
-    // }
+    if (!user.password) {
+      if (user.googleId) {
+        throw new BadRequestException(
+          "This account was registered with Google Sign-In. Please continue with Google or use 'Forgot password?' to set a password."
+        );
+      }
+      throw new BadRequestException("Invalid credentials");
+    }
 
-    const isMatch = await comparehash(data.password, user.password!);
+    let isMatch = false;
+    try {
+      isMatch = await comparehash(data.password, user.password);
+    } catch {
+      isMatch = false;
+    }
+
     if (!isMatch) {
       throw new BadRequestException("Invalid credentials");
     }
