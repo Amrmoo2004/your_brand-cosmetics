@@ -1,0 +1,874 @@
+{
+  "exportedAt": "2026-12-21T11:13:52.798Z",
+  "note": "Live MongoDB IDs for Gum/Polymer (including duplicate entries in Gum/thickener, Gum/rheology modifier, and Polymeric emulsifier) and existing pH Adjusters / Buffer system categories.",
+  "gumAndPolymerCategories": [
+    {
+      "_id": "6b1d4c9e3ed3e49eb6b81415",
+      "name": "Gum/Polymer",
+      "code": "CAT_GUM_POLYMER",
+      "ingredientCount": 14,
+      "ingredients": [
+        {
+          "_id": "6b1d4ca13ed3e49eb6b8157e",
+          "commercialName": "Acacia & xanthan gum (Solagum AX)",
+          "inciName": "Acacia & xanthan gum (Solagum AX)",
+          "internalCode": "CCF-00251",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b8157f",
+          "commercialName": "Caesalpinia spinosa gum (Solagum Tara)",
+          "inciName": "Caesalpinia spinosa gum (Solagum Tara)",
+          "internalCode": "CCF-00252",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81630",
+          "commercialName": "Carbomer (Carbomer 980)",
+          "inciName": "Carbomer (Carbomer 980)",
+          "internalCode": "CCF-00065",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81580",
+          "commercialName": "Carrageenan Gum",
+          "inciName": "Carrageenan Gum",
+          "internalCode": "CCF-00921",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81581",
+          "commercialName": "Guar Gum",
+          "inciName": "Guar Gum",
+          "internalCode": "CCF-00920",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81582",
+          "commercialName": "Guar Hydroxypropyltrimonium Chloride",
+          "inciName": "Guar Hydroxypropyltrimonium Chloride",
+          "internalCode": "CCF-00068",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81583",
+          "commercialName": "Hydroxyethylcellulose",
+          "inciName": "Hydroxyethylcellulose",
+          "internalCode": "CCF-00067",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81584",
+          "commercialName": "Hydroxypropyl methyl cellulose",
+          "inciName": "Hydroxypropyl methyl cellulose",
+          "internalCode": "CCF-01136",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81585",
+          "commercialName": "Hydroxypropyl starch phosphate",
+          "inciName": "Hydroxypropyl starch phosphate",
+          "internalCode": "CCF-01102",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81627",
+          "commercialName": "Polyacrylate Crosspolymer-6 (Sepimax Zen)",
+          "inciName": "Polyacrylate Crosspolymer-6 (Sepimax Zen)",
+          "internalCode": "CCF-01022",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81631",
+          "commercialName": "Prebiulin C90",
+          "inciName": "Prebiulin C90",
+          "internalCode": "CCF-01194",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81586",
+          "commercialName": "Sclerotium gum",
+          "inciName": "Sclerotium gum",
+          "internalCode": "CCF-00066",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81587",
+          "commercialName": "Xanthan gum",
+          "inciName": "Xanthan gum",
+          "internalCode": "CCF-00064",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81632",
+          "commercialName": "Xanthan gum, lecithin, sclerotium gum, pullulan (Siligel)",
+          "inciName": "Xanthan gum, lecithin, sclerotium gum, pullulan (Siligel)",
+          "internalCode": "CCF-00413",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        }
+      ]
+    },
+    {
+      "_id": "6b1d4c9f3ed3e49eb6b81421",
+      "name": "Polymeric emulsifier",
+      "code": "CAT_POLYMERIC_EMULSIFIER",
+      "ingredientCount": 15,
+      "ingredients": [
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81645",
+          "commercialName": "Acrylate/C10-30 Alkyl Acrylate Crosspolymer (Pemulen EZ-4U)",
+          "inciName": "Acrylate/C10-30 Alkyl Acrylate Crosspolymer (Pemulen EZ-4U)",
+          "internalCode": "CCF-00910",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81646",
+          "commercialName": "Acrylates/C10-30 Alkyl Acrylate Crosspolymer (Pemulen TR-2)",
+          "inciName": "Acrylates/C10-30 Alkyl Acrylate Crosspolymer (Pemulen TR-2)",
+          "internalCode": "CCF-00909",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce33ed3e49eb6b817d0",
+          "commercialName": "Beta-glucan, pectin (Bergamuls ET-1)",
+          "inciName": "Beta-glucan, pectin (Bergamuls ET-1)",
+          "internalCode": "CCF-01087",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81647",
+          "commercialName": "Beta-glucan, pectin (Bergamuls ET-1)",
+          "inciName": "Beta-glucan, pectin (Bergamuls ET-1)",
+          "internalCode": "CCF-01082",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81648",
+          "commercialName": "Gel Maker EMU",
+          "inciName": "Gel Maker EMU",
+          "internalCode": "CCF-00969",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81649",
+          "commercialName": "Hydroxyethyl Acrylate / Sodium Acryloyldimethyl Taurate Copolymer (Sepinov EMT10)",
+          "inciName": "Hydroxyethyl Acrylate / Sodium Acryloyldimethyl Taurate Copolymer (Sepinov EMT10)",
+          "internalCode": "CCF-01089",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce33ed3e49eb6b817d1",
+          "commercialName": "Instathix (xanthan gum, sodium stearoyl lactylate, tapioca starch, algin)",
+          "inciName": "Instathix (xanthan gum, sodium stearoyl lactylate, tapioca starch, algin)",
+          "internalCode": "CCF-01182",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b8164a",
+          "commercialName": "Instathix (xanthan gum, sodium stearoyl lactylate, tapioca starch, algin)",
+          "inciName": "Instathix (xanthan gum, sodium stearoyl lactylate, tapioca starch, algin)",
+          "internalCode": "CCF-01180",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b81638",
+          "commercialName": "Micromulse LB (Glycerin, polyglyceryl-10 laurate, aqua, saponaria officinalis root extract)",
+          "inciName": "Micromulse LB (Glycerin, polyglyceryl-10 laurate, aqua, saponaria officinalis root extract)",
+          "internalCode": "CCF-01171",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b8164b",
+          "commercialName": "Polyacrylate Crosspolymer-6 (Sepimax Zen)",
+          "inciName": "Polyacrylate Crosspolymer-6 (Sepimax Zen)",
+          "internalCode": "CCF-01096",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b8164c",
+          "commercialName": "Polyacrylate-13, Polyisobutene, Polysorbate 20 (Sepiplus 400)",
+          "inciName": "Polyacrylate-13, Polyisobutene, Polysorbate 20 (Sepiplus 400)",
+          "internalCode": "CCF-01088",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce33ed3e49eb6b817d2",
+          "commercialName": "Rice extract & guar gum (Organic Emulsifier 60)",
+          "inciName": "Rice extract & guar gum (Organic Emulsifier 60)",
+          "internalCode": "CCF-01154",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b8164d",
+          "commercialName": "Sepilife Nude",
+          "inciName": "Sepilife Nude",
+          "internalCode": "CCF-00911",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ca13ed3e49eb6b8164f",
+          "commercialName": "Sucragel",
+          "inciName": "Sucragel",
+          "internalCode": "CCF-01079",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce33ed3e49eb6b817c6",
+          "commercialName": "Sucragel - organic version",
+          "inciName": "Sucragel - organic version",
+          "internalCode": "CCF-01086",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        }
+      ]
+    },
+    {
+      "_id": "6b1d4ce13ed3e49eb6b816b7",
+      "name": "Gum/rheology modifier",
+      "code": "CAT_GUM_RHEOLOGY_MODIFIER",
+      "ingredientCount": 8,
+      "ingredients": [
+        {
+          "_id": "6b1d4ce33ed3e49eb6b81781",
+          "commercialName": "Acacia & xanthan gum (Solagum AX)",
+          "inciName": "Acacia & xanthan gum (Solagum AX)",
+          "internalCode": "CCF-00453",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce33ed3e49eb6b81782",
+          "commercialName": "Caesalpinia spinosa gum (Solagum Tara)",
+          "inciName": "Caesalpinia spinosa gum (Solagum Tara)",
+          "internalCode": "CCF-00454",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce33ed3e49eb6b81783",
+          "commercialName": "Carrageenan gum",
+          "inciName": "Carrageenan gum",
+          "internalCode": "CCF-00616",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce33ed3e49eb6b81784",
+          "commercialName": "Guar gum",
+          "inciName": "Guar gum",
+          "internalCode": "CCF-00615",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce33ed3e49eb6b81785",
+          "commercialName": "Guar hydroxypropyl trimonium chloride",
+          "inciName": "Guar hydroxypropyl trimonium chloride",
+          "internalCode": "CCF-00458",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce33ed3e49eb6b81786",
+          "commercialName": "Sclerotium gum",
+          "inciName": "Sclerotium gum",
+          "internalCode": "CCF-00455",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce33ed3e49eb6b81787",
+          "commercialName": "Xanthan gum",
+          "inciName": "Xanthan gum",
+          "internalCode": "CCF-00456",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce33ed3e49eb6b81788",
+          "commercialName": "Xanthan gum, lecithin, sclerotium gum, pullulan (Siligel)",
+          "inciName": "Xanthan gum, lecithin, sclerotium gum, pullulan (Siligel)",
+          "internalCode": "CCF-00457",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        }
+      ]
+    },
+    {
+      "_id": "6b1d4ce83ed3e49eb6b81801",
+      "name": "Gum/thickener",
+      "code": "CAT_GUM_THICKENER",
+      "ingredientCount": 9,
+      "ingredients": [
+        {
+          "_id": "6b1d4ce93ed3e49eb6b8188d",
+          "commercialName": "Acacia & xanthan gum (Solagum AX)",
+          "inciName": "Acacia & xanthan gum (Solagum AX)",
+          "internalCode": "CCF-00706",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce93ed3e49eb6b8188e",
+          "commercialName": "Caesalpinia spinosa gum (Solagum Tara)",
+          "inciName": "Caesalpinia spinosa gum (Solagum Tara)",
+          "internalCode": "CCF-00707",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce93ed3e49eb6b8188f",
+          "commercialName": "Carbomer 980",
+          "inciName": "Carbomer 980",
+          "internalCode": "CCF-01020",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce93ed3e49eb6b81890",
+          "commercialName": "Carrageenan Gum",
+          "inciName": "Carrageenan Gum",
+          "internalCode": "CCF-00930",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce93ed3e49eb6b81891",
+          "commercialName": "Guar Gum",
+          "inciName": "Guar Gum",
+          "internalCode": "CCF-00929",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce93ed3e49eb6b81892",
+          "commercialName": "Hydroxyethylcellulose",
+          "inciName": "Hydroxyethylcellulose",
+          "internalCode": "CCF-00708",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce93ed3e49eb6b81893",
+          "commercialName": "Sclerotium gum",
+          "inciName": "Sclerotium gum",
+          "internalCode": "CCF-00709",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce93ed3e49eb6b81894",
+          "commercialName": "Xanthan gum",
+          "inciName": "Xanthan gum",
+          "internalCode": "CCF-00710",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        },
+        {
+          "_id": "6b1d4ce93ed3e49eb6b81895",
+          "commercialName": "Xanthan gum, lecithin, sclerotium gum, pullulan (Siligel)",
+          "inciName": "Xanthan gum, lecithin, sclerotium gum, pullulan (Siligel)",
+          "internalCode": "CCF-00711",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        }
+      ]
+    },
+    {
+      "_id": "6b1d4ce93ed3e49eb6b81808",
+      "name": "Styling polymer",
+      "code": "CAT_STYLING_POLYMER",
+      "ingredientCount": 1,
+      "ingredients": [
+        {
+          "_id": "6b1d4ce93ed3e49eb6b81889",
+          "commercialName": "PVP",
+          "inciName": "PVP",
+          "internalCode": "CCF-01016",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Dispersible"
+          }
+        }
+      ]
+    }
+  ],
+  "existingPhCategories": [
+    {
+      "_id": "6b11ab629e73cbf032706821",
+      "name": "pH Adjusters",
+      "code": "PH",
+      "ingredientCount": 3,
+      "ingredients": [
+        {
+          "_id": "6b11ab639e73cbf032706839",
+          "commercialName": "Citric Acid (20% Solution)",
+          "inciName": "Aqua, Citric Acid",
+          "internalCode": "ING-00022",
+          "usageGuidelines": {
+            "minPercentage": 0.05,
+            "maxPercentage": 2,
+            "defaultPercentage": 0.2,
+            "pHMin": 2,
+            "pHMax": 7,
+            "tempStabilityValue": 80,
+            "solubility": "Water Soluble"
+          }
+        },
+        {
+          "_id": "6b2002453ed3e49eb6bc0642",
+          "commercialName": "Lactic Acid 88% Solution",
+          "inciName": "Lactic Acid, Aqua",
+          "internalCode": "V2-ING-011",
+          "usageGuidelines": {
+            "minPercentage": 0.05,
+            "maxPercentage": 5,
+            "defaultPercentage": 0.3,
+            "pHMin": 2.5,
+            "pHMax": 6.5,
+            "tempStabilityValue": 70,
+            "solubility": "Water Soluble"
+          }
+        },
+        {
+          "_id": "6b2002453ed3e49eb6bc0643",
+          "commercialName": "Sodium Hydroxide 10% Solution",
+          "inciName": "Aqua, Sodium Hydroxide",
+          "internalCode": "V2-ING-012",
+          "usageGuidelines": {
+            "minPercentage": 0.05,
+            "maxPercentage": 2,
+            "defaultPercentage": 0.2,
+            "pHMin": 3,
+            "pHMax": 12,
+            "tempStabilityValue": 80,
+            "solubility": "Water Soluble"
+          }
+        }
+      ]
+    },
+    {
+      "_id": "6b1d4ce13ed3e49eb6b816b5",
+      "name": "Buffer system",
+      "code": "CAT_BUFFER_SYSTEM",
+      "ingredientCount": 4,
+      "ingredients": [
+        {
+          "_id": "6b2002453ed3e49eb6bc0640",
+          "commercialName": "Sodium Citrate (pH & Urea Buffer)",
+          "inciName": "Sodium Citrate",
+          "internalCode": "V2-ING-009",
+          "usageGuidelines": {
+            "minPercentage": 0.2,
+            "maxPercentage": 2.5,
+            "defaultPercentage": 0.8,
+            "pHMin": 3,
+            "pHMax": 8,
+            "tempStabilityValue": 80,
+            "solubility": "Water Soluble"
+          }
+        },
+        {
+          "_id": "6b2002453ed3e49eb6bc0641",
+          "commercialName": "Sodium Lactate 60% Solution",
+          "inciName": "Sodium Lactate, Aqua",
+          "internalCode": "V2-ING-010",
+          "usageGuidelines": {
+            "minPercentage": 0.5,
+            "maxPercentage": 5,
+            "defaultPercentage": 2,
+            "pHMin": 3.5,
+            "pHMax": 7.5,
+            "tempStabilityValue": 75,
+            "solubility": "Water Soluble"
+          }
+        },
+        {
+          "_id": "6b1d4ce33ed3e49eb6b817bf",
+          "commercialName": "Sodium lactate, lactic acid, water (details of how to combine provided in method steps)",
+          "inciName": "Sodium lactate, lactic acid, water (details of how to combine provided in method steps)",
+          "internalCode": "CCF-01101",
+          "usageGuidelines": {
+            "minPercentage": 0,
+            "maxPercentage": 100,
+            "defaultPercentage": 1,
+            "pHMin": 0,
+            "pHMax": 14,
+            "tempStabilityValue": 75,
+            "solubility": "Water Soluble"
+          }
+        },
+        {
+          "_id": "6b2002453ed3e49eb6bc064a",
+          "commercialName": "Triacetin (Urea Stabilizer)",
+          "inciName": "Triacetin",
+          "internalCode": "V2-ING-019",
+          "usageGuidelines": {
+            "minPercentage": 0.5,
+            "maxPercentage": 2.5,
+            "defaultPercentage": 1,
+            "pHMin": 4.5,
+            "pHMax": 7,
+            "tempStabilityValue": 60,
+            "solubility": "Water Soluble"
+          }
+        }
+      ]
+    }
+  ]
+}

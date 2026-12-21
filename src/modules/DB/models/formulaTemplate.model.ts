@@ -60,6 +60,10 @@ export interface IFormulaTemplate extends Document {
   formulaType: FormulaType;
   packageId: mongoose.Types.ObjectId;
   description?: string;
+  targetPhMin?: number;
+  targetPhMax?: number;
+  hasElectrolytes?: boolean;
+  excludedIngredients?: mongoose.Types.ObjectId[];
   phases: ITemplatePhase[];
   compatibilityRules: ICompatibilityRule[];
   methodSteps: string[];
@@ -244,6 +248,24 @@ const formulaTemplateSchema = new Schema<IFormulaTemplate>(
     description: {
       type: String,
       trim: true,
+    },
+    targetPhMin: {
+      type: Number,
+      min: 0,
+      max: 14,
+    },
+    targetPhMax: {
+      type: Number,
+      min: 0,
+      max: 14,
+    },
+    hasElectrolytes: {
+      type: Boolean,
+      default: false,
+    },
+    excludedIngredients: {
+      type: [{ type: Schema.Types.ObjectId, ref: "Ingredient" }],
+      default: [],
     },
     phases: {
       type: [templatePhaseSchema],

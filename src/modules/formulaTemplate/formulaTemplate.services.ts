@@ -98,7 +98,7 @@ class FormulaTemplateService {
         .populate("packageId", "name")
         .populate("phases.phaseId", "name code description assignedCategories")
         .populate("phases.allowedCategories.categoryId", "name code iconEnum description")
-        .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId usageGuidelines")
+        .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId technicalDescription usageGuidelines chemistry")
         .lean();
     } else {
       // Cast string ObjectIds for aggregate $match
@@ -133,6 +133,10 @@ class FormulaTemplateService {
             category: 1,
             formulaType: 1,
             description: 1,
+            targetPhMin: 1,
+            targetPhMax: 1,
+            hasElectrolytes: 1,
+            excludedIngredients: 1,
             methodSteps: 1,
             activeStatus: 1,
             isFreeTrial: 1,
@@ -191,7 +195,7 @@ class FormulaTemplateService {
         .populate("packageId", "name")
         .populate("phases.phaseId", "name code description assignedCategories")
         .populate("phases.allowedCategories.categoryId", "name code iconEnum description")
-        .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId technicalDescription usageGuidelines")
+        .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId technicalDescription usageGuidelines chemistry")
         .lean();
 
       if (template) {

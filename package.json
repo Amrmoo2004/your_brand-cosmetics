@@ -9,7 +9,8 @@
     "start": "node dist/index.js",
     "seed:templates-v2": "node dist/runSeedTemplatesV2.js",
     "seed:templates-18-v2": "node dist/runSeedTemplates18V2.js",
-    "seed:templates-15": "node dist/runSeedTemplates15.js"
+    "seed:templates-15": "node dist/runSeedTemplates15.js",
+    "migrate:chemistry": "node dist/runMigrateChemistryAndPh.js"
   },
   "keywords": [],
   "author": "",

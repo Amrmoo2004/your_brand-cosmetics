@@ -108,36 +108,121 @@ export const validateFormula = async (
     });
   }
 
+  const template = templateId
+    ? await formulaTemplateModel.findById(templateId).lean()
+    : null;
+
+  const effPhMin = input.targetpHMin ?? template?.targetPhMin;
+  const effPhMax = input.targetpHMax ?? template?.targetPhMax;
+
   // ── 4. pH Range compatibility check ────────────────────────────────────
-  if (input.targetpHMin != null && input.targetpHMax != null) {
-    const phIncompatible: string[] = [];
+  if (effPhMin != null && effPhMax != null) {
+    const phWarnings: string[] = [];
+    const phErrors: string[] = [];
 
     for (const phase of input.phases) {
       for (const ing of phase.ingredients) {
         const doc = ingredientMap.get(ing.ingredientId?.toString());
         if (!doc) continue;
+        // Skip pH adjusters/neutralizers themselves (their concentrate pH is intentionally acidic/alkaline)
+        if (doc.chemistry?.phRole) continue;
 
         const { pHMin, pHMax } = doc.usageGuidelines;
-        // ingredient pH range must overlap with formula target pH
-        if (pHMax < input.targetpHMin || pHMin > input.targetpHMax) {
-          phIncompatible.push(doc.commercialName);
+        if (pHMax < effPhMin || pHMin > effPhMax) {
+          if (doc.chemistry?.dispersionMethod || doc.chemistry?.requiresNeutralization) {
+            phErrors.push(
+              `${doc.commercialName} requires pH ${pHMin}–${pHMax}, incompatible with target pH ${effPhMin}–${effPhMax}`
+            );
+          } else {
+            phWarnings.push(doc.commercialName);
+          }
         }
       }
     }
 
-    if (phIncompatible.length === 0) {
+    for (const errMsg of phErrors) {
+      checks.push({
+        id: `CHK-${checkCounter++}`,
+        name: "Polymer pH incompatibility",
+        status: "error",
+        message: `${errMsg}.`,
+      });
+    }
+
+    if (phErrors.length === 0 && phWarnings.length === 0) {
       checks.push({
         id: `CHK-${checkCounter++}`,
         name: "pH range compatibility",
         status: "success",
-        message: "All ingredients are compatible with the target pH range.",
+        message: `All ingredients are compatible with the target pH range (${effPhMin}–${effPhMax}).`,
       });
-    } else {
+    } else if (phWarnings.length > 0) {
       checks.push({
         id: `CHK-${checkCounter++}`,
         name: "pH range compatibility",
         status: "warning",
-        message: `The following ingredients may not be stable at target pH: ${phIncompatible.join(", ")}.`,
+        message: `The following ingredients may not be stable at target pH (${effPhMin}–${effPhMax}): ${phWarnings.join(", ")}.`,
+      });
+    }
+  }
+
+  // ── 4b. Global Chemistry Rules Engine (Electrolytes, Charge, Neutralization, Exclusions) ─
+  const excludedSet = new Set(
+    (template?.excludedIngredients || []).map((id) => id.toString())
+  );
+  const selectedDocs: IIngredient[] = [];
+  for (const phase of input.phases) {
+    for (const ing of phase.ingredients) {
+      const doc = ingredientMap.get(ing.ingredientId?.toString());
+      if (doc && !selectedDocs.some((d) => d._id.equals(doc._id))) {
+        selectedDocs.push(doc);
+      }
+    }
+  }
+
+  for (const doc of selectedDocs) {
+    if (excludedSet.has(doc._id.toString())) {
+      checks.push({
+        id: `CHK-${checkCounter++}`,
+        name: "Excluded ingredient for template",
+        status: "error",
+        message: `${doc.commercialName} is excluded from this template due to chemical incompatibility.`,
+      });
+    } else if (template?.hasElectrolytes && doc.chemistry?.electrolyteSensitive) {
+      checks.push({
+        id: `CHK-${checkCounter++}`,
+        name: "Electrolyte sensitivity violation",
+        status: "error",
+        message: `${doc.commercialName} is electrolyte-sensitive and loses viscosity in this electrolyte-containing formula.`,
+      });
+    }
+  }
+
+  const cationicSelected = selectedDocs.filter((d) => d.chemistry?.charge === "cationic");
+  const anionicSelected = selectedDocs.filter((d) => d.chemistry?.charge === "anionic");
+  if (cationicSelected.length > 0 && anionicSelected.length > 0) {
+    const catNames = cationicSelected.map((d) => d.commercialName).join(", ");
+    const anNames = anionicSelected.map((d) => d.commercialName).join(", ");
+    checks.push({
+      id: `CHK-${checkCounter++}`,
+      name: "Ionic charge incompatibility",
+      status: "error",
+      message: `Cationic (${catNames}) cannot be combined with anionic (${anNames}) due to charge complexation/precipitation.`,
+    });
+  }
+
+  const needsNeutralization = selectedDocs.filter(
+    (d) => d.chemistry?.requiresNeutralization === true
+  );
+  if (needsNeutralization.length > 0) {
+    const hasBaseNeutralizer = selectedDocs.some((d) => d.chemistry?.phRole === "base");
+    if (!hasBaseNeutralizer) {
+      const polyNames = needsNeutralization.map((d) => d.commercialName).join(", ");
+      checks.push({
+        id: `CHK-${checkCounter++}`,
+        name: "Missing required Neutralizer",
+        status: "error",
+        message: `${polyNames} requires an alkaline Neutralizer (e.g., Sodium Hydroxide 10% Solution, TEA, or L-Arginine) to form a gel.`,
       });
     }
   }
@@ -189,11 +274,15 @@ export const validateFormula = async (
 
   // ── 6. Advanced Template Constraints (Category items, Category Percentages) ─
   if (templateId) {
-    const template = await formulaTemplateModel.findById(templateId).lean();
     if (template) {
       for (const phase of input.phases) {
         const templatePhase = template.phases.find((p) => p.phaseName === phase.phaseName);
         if (!templatePhase) continue;
+
+        const nonAdjusterIngredients = phase.ingredients.filter((i) => {
+          const doc = ingredientMap.get(i.ingredientId?.toString());
+          return !doc?.chemistry?.phRole;
+        });
 
         // Phase Level Min/Max Percentage Check
         const phaseTotalPercentage = phase.ingredients.reduce((sum, i) => sum + (i.targetPercentage || 0), 0);
@@ -205,7 +294,7 @@ export const validateFormula = async (
             message: `Total percentage for ${phase.phaseName} is ${phaseTotalPercentage}%, but minimum required is ${templatePhase.minPercentage}%.`,
           });
         }
-        if (templatePhase.maxPercentage !== undefined && phaseTotalPercentage > templatePhase.maxPercentage) {
+        if (templatePhase.maxPercentage !== undefined && nonAdjusterIngredients.reduce((s, i) => s + (i.targetPercentage || 0), 0) > templatePhase.maxPercentage) {
           checks.push({
             id: `CHK-${checkCounter++}`,
             name: `${phase.phaseName} total exceeds maximum`,
@@ -214,7 +303,7 @@ export const validateFormula = async (
           });
         }
 
-        // Phase Level Min/Max Items Count Check
+        // Phase Level Min/Max Items Count Check (exclude conditional pH Neutralizers from maxItems overflow)
         const phaseItemsCount = phase.ingredients.length;
         if (templatePhase.minItems !== undefined && phaseItemsCount < templatePhase.minItems) {
           checks.push({
@@ -224,7 +313,7 @@ export const validateFormula = async (
             message: `Please select at least ${templatePhase.minItems} ingredients for ${phase.phaseName}.`,
           });
         }
-        if (templatePhase.maxItems !== undefined && phaseItemsCount > templatePhase.maxItems) {
+        if (templatePhase.maxItems !== undefined && nonAdjusterIngredients.length > templatePhase.maxItems) {
           checks.push({
             id: `CHK-${checkCounter++}`,
             name: `${phase.phaseName} items count exceeds maximum`,
@@ -352,10 +441,11 @@ export const validateFormula = async (
              }
            }
 
-           // Check for unauthorized categories
+           // Check for unauthorized categories (exempt conditional pH adjusters/neutralizers)
            for (const ing of phase.ingredients) {
              const doc = ingredientMap.get(ing.ingredientId?.toString());
              if (!doc) continue;
+             if (doc.chemistry?.phRole) continue;
              const allowedCat = templatePhase.allowedCategories.find(c => c.categoryId.toString() === doc.categoryId.toString());
              if (!allowedCat) {
                checks.push({

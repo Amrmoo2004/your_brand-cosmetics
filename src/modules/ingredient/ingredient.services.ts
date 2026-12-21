@@ -57,7 +57,7 @@ class IngredientService {
       ingredientModel
         .find({})
         .select(
-          "commercialName inciName categoryId primaryFunction originSource compatibilityScore certifications createdAt"
+          "commercialName inciName categoryId primaryFunction usageGuidelines chemistry originSource compatibilityScore certifications createdAt"
         )
         .sort({ createdAt: -1 })
         .lean(),

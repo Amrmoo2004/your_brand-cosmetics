@@ -18,9 +18,27 @@ export const CERTIFICATION_OPTIONS = [
   "Vegan Certified",
 ] as const;
 
+export const DISPERSION_METHOD_OPTIONS = [
+  "humectant_slurry",
+  "water_direct",
+  "water_neutralize",
+] as const;
+
+export const CHARGE_OPTIONS = [
+  "anionic",
+  "cationic",
+  "non-ionic",
+  "amphoteric",
+] as const;
+
+export const PH_ROLE_OPTIONS = ["acid", "base", "buffer"] as const;
+
 export type Solubility = (typeof SOLUBILITY_OPTIONS)[number];
 export type OriginSource = (typeof ORIGIN_SOURCE_OPTIONS)[number];
 export type Certification = (typeof CERTIFICATION_OPTIONS)[number];
+export type DispersionMethod = (typeof DISPERSION_METHOD_OPTIONS)[number];
+export type IngredientCharge = (typeof CHARGE_OPTIONS)[number];
+export type PhRole = (typeof PH_ROLE_OPTIONS)[number];
 
 export interface IUsageGuidelines {
   minPercentage: number;
@@ -30,6 +48,15 @@ export interface IUsageGuidelines {
   pHMax: number;
   tempStabilityValue: number;
   solubility: Solubility;
+}
+
+export interface IChemistryMetadata {
+  dispersionMethod?: DispersionMethod;
+  requiresNeutralization?: boolean;
+  electrolyteSensitive?: boolean;
+  heatSensitive?: boolean;
+  charge?: IngredientCharge;
+  phRole?: PhRole;
 }
 
 export interface IIngredient extends Document {
@@ -43,6 +70,7 @@ export interface IIngredient extends Document {
   technicalDescription?: string;
   keyBenefits: string[];
   usageGuidelines: IUsageGuidelines;
+  chemistry?: IChemistryMetadata;
   originSource?: OriginSource;
   compatibilityScore: number;
   certifications: Certification[];
@@ -102,6 +130,32 @@ const ingredientSchema = new Schema<IIngredient>(
         type: String,
         enum: SOLUBILITY_OPTIONS,
         default: "Water Soluble",
+      },
+    },
+    chemistry: {
+      dispersionMethod: {
+        type: String,
+        enum: DISPERSION_METHOD_OPTIONS,
+      },
+      requiresNeutralization: {
+        type: Boolean,
+        default: false,
+      },
+      electrolyteSensitive: {
+        type: Boolean,
+        default: false,
+      },
+      heatSensitive: {
+        type: Boolean,
+        default: false,
+      },
+      charge: {
+        type: String,
+        enum: CHARGE_OPTIONS,
+      },
+      phRole: {
+        type: String,
+        enum: PH_ROLE_OPTIONS,
       },
     },
     originSource: {

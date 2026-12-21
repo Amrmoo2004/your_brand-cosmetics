@@ -66,6 +66,10 @@ interface RawTemplate15 {
   packageName?: string;
   formulaType: string;
   description?: string;
+  targetPhMin?: number;
+  targetPhMax?: number;
+  hasElectrolytes?: boolean;
+  excludedIngredients?: string[];
   activeStatus?: boolean;
   isFreeTrial?: boolean;
   phases: RawTemplatePhase[];
@@ -349,7 +353,7 @@ async function run() {
   // 4. Load all existing ingredients and build lookup index
   const allIngredients = await ingredientModel
     .find({})
-    .select("_id commercialName inciName internalCode categoryId originSource certifications usageGuidelines")
+    .select("_id commercialName inciName internalCode categoryId originSource certifications usageGuidelines chemistry")
     .lean();
 
   const ingByNormCommercial = new Map<string, (typeof allIngredients)[number]>();
@@ -429,6 +433,29 @@ async function run() {
   for (const tpl of rawTemplates) {
     const pkg = resolvePackage(tpl.packageName || tpl.category, allPackages as any);
     const isOrganic = normalizeKey(tpl.category).includes("organic");
+
+    // Resolve optional excludedIngredients (by ObjectId or commercialName)
+    const excludedIdSet = new Set<string>();
+    const excludedObjIds: mongoose.Types.ObjectId[] = [];
+    for (const rawEx of tpl.excludedIngredients || []) {
+      if (mongoose.Types.ObjectId.isValid(rawEx) && rawEx.length === 24) {
+        if (!excludedIdSet.has(rawEx)) {
+          excludedIdSet.add(rawEx);
+          excludedObjIds.push(new mongoose.Types.ObjectId(rawEx));
+        }
+      } else {
+        const exNorm = normalizeKey(rawEx);
+        for (const ing of allIngredients) {
+          if (normalizeKey(ing.commercialName) === exNorm || normalizeKey(ing.inciName) === exNorm) {
+            const sid = String(ing._id);
+            if (!excludedIdSet.has(sid)) {
+              excludedIdSet.add(sid);
+              excludedObjIds.push(ing._id as mongoose.Types.ObjectId);
+            }
+          }
+        }
+      }
+    }
 
     // Pass 1: Reserve all explicit base/required ingredients across ALL phases of this template
     const templateUsedIngIds = new Set<string>();
@@ -601,6 +628,15 @@ async function run() {
           if (addedForCat >= MAX_INGREDIENTS_PER_CATEGORY) break;
           const idStr = String(ing._id);
           const nameKey = normalizeKey(ing.commercialName);
+          if (excludedIdSet.has(idStr)) continue;
+          if (tpl.hasElectrolytes && (ing as any).chemistry?.electrolyteSensitive) continue;
+          if (
+            tpl.targetPhMax !== undefined &&
+            ing.usageGuidelines?.pHMin !== undefined &&
+            ing.usageGuidelines.pHMin > tpl.targetPhMax
+          ) {
+            continue;
+          }
           if (
             templateUsedIngIds.has(idStr) ||
             (nameKey && templateUsedIngNames.has(nameKey))
@@ -709,6 +745,10 @@ async function run() {
             formulaType: tpl.formulaType.trim(),
             packageId: pkg._id,
             description: (tpl.description || "").trim(),
+            ...(tpl.targetPhMin !== undefined ? { targetPhMin: tpl.targetPhMin } : {}),
+            ...(tpl.targetPhMax !== undefined ? { targetPhMax: tpl.targetPhMax } : {}),
+            ...(tpl.hasElectrolytes !== undefined ? { hasElectrolytes: tpl.hasElectrolytes } : {}),
+            ...(excludedObjIds.length > 0 ? { excludedIngredients: excludedObjIds } : {}),
             phases: mappedPhases,
             compatibilityRules: mappedRules,
             methodSteps: (tpl.methodSteps || []).map((s) => s.trim()).filter(Boolean),

@@ -3,6 +3,9 @@ import {
   SOLUBILITY_OPTIONS,
   ORIGIN_SOURCE_OPTIONS,
   CERTIFICATION_OPTIONS,
+  DISPERSION_METHOD_OPTIONS,
+  CHARGE_OPTIONS,
+  PH_ROLE_OPTIONS,
 } from "../DB/models/ingredient.model.js";
 
 const usageGuidelinesSchema = z.object({
@@ -15,6 +18,15 @@ const usageGuidelinesSchema = z.object({
   solubility: z.enum(SOLUBILITY_OPTIONS).optional().default("Water Soluble"),
 });
 
+const chemistrySchema = z.object({
+  dispersionMethod: z.enum(DISPERSION_METHOD_OPTIONS).optional(),
+  requiresNeutralization: z.boolean().optional(),
+  electrolyteSensitive: z.boolean().optional(),
+  heatSensitive: z.boolean().optional(),
+  charge: z.enum(CHARGE_OPTIONS).optional(),
+  phRole: z.enum(PH_ROLE_OPTIONS).optional(),
+});
+
 export const createIngredientSchema = z.object({
   commercialName: z.string().min(2, "Commercial name is required").max(200),
   inciName: z.string().min(2, "INCI name is required").max(200),
@@ -25,6 +37,7 @@ export const createIngredientSchema = z.object({
   technicalDescription: z.string().max(2000).optional(),
   keyBenefits: z.array(z.string().max(100)).optional().default([]),
   usageGuidelines: usageGuidelinesSchema.optional(),
+  chemistry: chemistrySchema.optional(),
   originSource: z.enum(ORIGIN_SOURCE_OPTIONS).optional(),
   compatibilityScore: z.number().min(0).max(100).optional().default(100),
   certifications: z.array(z.enum(CERTIFICATION_OPTIONS)).optional().default([]),
@@ -40,6 +53,7 @@ export const updateIngredientSchema = z.object({
   technicalDescription: z.string().max(2000).optional(),
   keyBenefits: z.array(z.string().max(100)).optional(),
   usageGuidelines: usageGuidelinesSchema.optional(),
+  chemistry: chemistrySchema.optional(),
   originSource: z.enum(ORIGIN_SOURCE_OPTIONS).optional(),
   compatibilityScore: z.number().min(0).max(100).optional(),
   certifications: z.array(z.enum(CERTIFICATION_OPTIONS)).optional(),
