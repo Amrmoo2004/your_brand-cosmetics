@@ -1,6 +1,8 @@
 import { ingredientModel, IIngredient } from "../modules/DB/models/ingredient.model.js";
 import { formulaTemplateModel } from "../modules/DB/models/formulaTemplate.model.js";
+import { globalRuleModel } from "../modules/DB/models/globalRule.model.js";
 import { IValidationCheck } from "../modules/DB/models/mbr.model.js";
+import { memoryCache } from "../utilites/cache/memoryCache.js";
 
 interface PhaseInput {
   phaseName: string;
@@ -458,103 +460,128 @@ export const validateFormula = async (
            }
         }
       }
+    }
+  }
 
-      // ── 7. Legacy Dynamic Compatibility Rules (Template Rule Engine) ──────────────
-      if (template.compatibilityRules && template.compatibilityRules.length > 0) {
-        const usedCategoryIds = new Set<string>();
-        const categoryPhaseMap = new Map<string, Set<string>>();
+  // ── 7. Global + Template Compatibility Rules Engine ───────────────────────────
+  let activeGlobalRules = memoryCache.get<any[]>("globalRules:rawActive");
+  if (!activeGlobalRules) {
+    activeGlobalRules = await globalRuleModel.find({ activeStatus: true }).lean();
+    memoryCache.set("globalRules:rawActive", activeGlobalRules, 60 * 1000);
+  }
 
-        for (const phase of input.phases) {
-          for (const ing of phase.ingredients) {
-            const doc = ingredientMap.get(ing.ingredientId?.toString());
-            if (doc && doc.categoryId) {
-              const catId = doc.categoryId.toString();
-              usedCategoryIds.add(catId);
+  const tplCatNorm = String(template?.category || "").toLowerCase().replace(/\s+/g, "");
+  const matchingGlobalRules = (activeGlobalRules || []).filter((gr) => {
+    if (!gr.scopeCategory || gr.scopeCategory === "ALL") return true;
+    if (!tplCatNorm) return true;
+    const scopeNorm = String(gr.scopeCategory).toLowerCase().replace(/\s+/g, "");
+    return tplCatNorm.includes(scopeNorm) || scopeNorm.includes(tplCatNorm);
+  });
 
-              if (!categoryPhaseMap.has(catId)) {
-                categoryPhaseMap.set(catId, new Set());
-              }
-              categoryPhaseMap.get(catId)!.add(phase.phaseName);
-            }
+  const combinedRules: any[] = [
+    ...matchingGlobalRules.map((r) => ({ ...r, _isGlobal: true })),
+    ...((template?.compatibilityRules || []).map((r) => ({ ...r, _isGlobal: false }))),
+  ];
+
+  if (combinedRules.length > 0) {
+    const usedCategoryIds = new Set<string>();
+    const categoryPhaseMap = new Map<string, Set<string>>();
+
+    for (const phase of input.phases) {
+      for (const ing of phase.ingredients) {
+        const doc = ingredientMap.get(ing.ingredientId?.toString());
+        if (doc && doc.categoryId) {
+          const catId = doc.categoryId.toString();
+          usedCategoryIds.add(catId);
+
+          if (!categoryPhaseMap.has(catId)) {
+            categoryPhaseMap.set(catId, new Set());
           }
-        }
-
-        let allRulesPassed = true;
-
-        for (const rule of template.compatibilityRules) {
-          const conditionCatId = rule.conditionCategory.toString();
-          const hasCondition = usedCategoryIds.has(conditionCatId);
-
-          if (!hasCondition) continue; 
-
-          switch (rule.ruleType) {
-            case "REQUIRE_CATEGORY": {
-              if (!rule.requiredCategory) break;
-              const hasRequired = usedCategoryIds.has(rule.requiredCategory.toString());
-              if (!hasRequired) {
-                allRulesPassed = false;
-                checks.push({
-                  id: `CHK-${checkCounter++}`,
-                  name: "Template Rule Violation",
-                  status: rule.severity,
-                  message: rule.errorMessage,
-                });
-              }
-              break;
-            }
-
-            case "RESTRICT_COMBINATION": {
-              if (!rule.restrictedCategory) break;
-              const hasRestricted = usedCategoryIds.has(rule.restrictedCategory.toString());
-              if (hasRestricted) {
-                allRulesPassed = false;
-                checks.push({
-                  id: `CHK-${checkCounter++}`,
-                  name: "Template Rule Violation",
-                  status: rule.severity,
-                  message: rule.errorMessage,
-                });
-              }
-              break;
-            }
-
-            case "REQUIRE_PHASE": {
-              if (!rule.requiredPhaseName) break;
-              const phasesWithCategory = categoryPhaseMap.get(conditionCatId);
-              const reqLower = rule.requiredPhaseName.trim().toLowerCase();
-              const reqLetter = reqLower.match(/phase\s*([a-z])/i)?.[1];
-              const matchesRequiredPhase = (phaseName: string) => {
-                const pLower = phaseName.trim().toLowerCase();
-                if (pLower === reqLower || pLower.startsWith(reqLower)) return true;
-                const pLetter = pLower.match(/phase\s*([a-z])/i)?.[1];
-                return Boolean(reqLetter && pLetter && reqLetter === pLetter);
-              };
-              const isOnlyInCorrectPhase =
-                Boolean(phasesWithCategory && phasesWithCategory.size > 0) &&
-                [...phasesWithCategory!].every(matchesRequiredPhase);
-              if (!isOnlyInCorrectPhase) {
-                allRulesPassed = false;
-                checks.push({
-                  id: `CHK-${checkCounter++}`,
-                  name: "Template Rule Violation",
-                  status: rule.severity,
-                  message: rule.errorMessage,
-                });
-              }
-              break;
-            }
-          }
-        }
-
-        if (allRulesPassed) {
-          checks.push({
-            id: `CHK-${checkCounter++}`,
-            name: "Template compatibility rules",
-            status: "success",
-            message: "All template compatibility rules passed.",
-          });
+          categoryPhaseMap.get(catId)!.add(phase.phaseName);
         }
       }
+    }
+
+    let allRulesPassed = true;
+    const seenMessages = new Set<string>();
+
+    for (const rule of combinedRules) {
+      const condRaw = rule.conditionCategory?._id || rule.conditionCategory;
+      if (!condRaw) continue;
+      const conditionCatId = condRaw.toString();
+      if (!usedCategoryIds.has(conditionCatId)) continue;
+
+      const label = rule._isGlobal ? "Global Rule Violation" : "Template Rule Violation";
+
+      switch (rule.ruleType) {
+        case "REQUIRE_CATEGORY": {
+          const reqRaw = rule.requiredCategory?._id || rule.requiredCategory;
+          if (!reqRaw) break;
+          if (!usedCategoryIds.has(reqRaw.toString()) && !seenMessages.has(rule.errorMessage)) {
+            seenMessages.add(rule.errorMessage);
+            allRulesPassed = false;
+            checks.push({
+              id: `CHK-${checkCounter++}`,
+              name: label,
+              status: rule.severity || "error",
+              message: rule.errorMessage,
+            });
+          }
+          break;
+        }
+
+        case "RESTRICT_COMBINATION": {
+          const restRaw = rule.restrictedCategory?._id || rule.restrictedCategory;
+          if (!restRaw) break;
+          if (usedCategoryIds.has(restRaw.toString()) && !seenMessages.has(rule.errorMessage)) {
+            seenMessages.add(rule.errorMessage);
+            allRulesPassed = false;
+            checks.push({
+              id: `CHK-${checkCounter++}`,
+              name: label,
+              status: rule.severity || "error",
+              message: rule.errorMessage,
+            });
+          }
+          break;
+        }
+
+        case "REQUIRE_PHASE": {
+          if (!rule.requiredPhaseName) break;
+          const phasesWithCategory = categoryPhaseMap.get(conditionCatId);
+          const reqLower = rule.requiredPhaseName.trim().toLowerCase();
+          const reqLetter = reqLower.match(/phase\s*([a-z])/i)?.[1];
+          const matchesRequiredPhase = (phaseName: string) => {
+            const pLower = phaseName.trim().toLowerCase();
+            if (pLower === reqLower || pLower.startsWith(reqLower)) return true;
+            const pLetter = pLower.match(/phase\s*([a-z])/i)?.[1];
+            return Boolean(reqLetter && pLetter && reqLetter === pLetter);
+          };
+          const isOnlyInCorrectPhase =
+            Boolean(phasesWithCategory && phasesWithCategory.size > 0) &&
+            [...phasesWithCategory!].every(matchesRequiredPhase);
+          if (!isOnlyInCorrectPhase && !seenMessages.has(rule.errorMessage)) {
+            seenMessages.add(rule.errorMessage);
+            allRulesPassed = false;
+            checks.push({
+              id: `CHK-${checkCounter++}`,
+              name: label,
+              status: rule.severity || "error",
+              message: rule.errorMessage,
+            });
+          }
+          break;
+        }
+      }
+    }
+
+    if (allRulesPassed) {
+      checks.push({
+        id: `CHK-${checkCounter++}`,
+        name: "Compatibility rules",
+        status: "success",
+        message: "All global and template compatibility rules passed.",
+      });
     }
   }
 

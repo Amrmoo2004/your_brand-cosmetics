@@ -6,6 +6,7 @@ import {
   type IChemistryMetadata,
 } from "./modules/DB/models/ingredient.model.js";
 import { formulaTemplateModel } from "./modules/DB/models/formulaTemplate.model.js";
+import { globalRuleModel } from "./modules/DB/models/globalRule.model.js";
 import { userModel } from "./modules/DB/models/user.model.js";
 
 dotenv.config();
@@ -506,6 +507,52 @@ async function run() {
     console.log(
       `   ✔ Template "${tSpec.templateName}": pH ${tSpec.targetPhMin}-${tSpec.targetPhMax} | electrolytes=${tSpec.hasElectrolytes} | excluded=${excludedObjIds.length} IDs (pruned ${prunedFromPhases} from phases)`
     );
+  }
+
+  // ── 4. Seed initial Global Compatibility Rules (if none exist yet) ───────────
+  const existingGlobalCount = await globalRuleModel.countDocuments({});
+  if (existingGlobalCount === 0) {
+    const findCat = (code: string) =>
+      allCategories.find((c) => c.code?.toUpperCase() === code)?. _id;
+    const catCationic = findCat("CAT_CATIONIC_EMULSIFIER");
+    const catAnionicEmul = findCat("CAT_ANIONIC_EMULSIFIER");
+    const catAnionicSurf = findCat("CAT_ANIONIC_PRIMARY_SURFACTANT");
+
+    const seedRules = [
+      catCationic &&
+        catAnionicEmul && {
+          name: "Cationic vs Anionic Emulsifier Incompatibility",
+          scopeCategory: "ALL" as const,
+          ruleType: "RESTRICT_COMBINATION" as const,
+          conditionCategory: catCationic,
+          restrictedCategory: catAnionicEmul,
+          severity: "error" as const,
+          errorMessage:
+            "يُمنع دمج المستحلب الكاتيوني مع المستحلب الأنيوني في نفس التركيبة لتجنب الترسب وفصل المستحلب.",
+          activeStatus: true,
+          createdBy,
+        },
+      catCationic &&
+        catAnionicSurf && {
+          name: "Cationic Emulsifier vs Anionic Primary Surfactant Clash",
+          scopeCategory: "ALL" as const,
+          ruleType: "RESTRICT_COMBINATION" as const,
+          conditionCategory: catCationic,
+          restrictedCategory: catAnionicSurf,
+          severity: "error" as const,
+          errorMessage:
+            "تعارض شحني مباشر: لا تجمع بين المستحلب الكاتيوني والسرفكتانت الأنيوني الأساسي.",
+          activeStatus: true,
+          createdBy,
+        },
+    ].filter(Boolean);
+
+    if (!dryRun && seedRules.length > 0) {
+      await globalRuleModel.insertMany(seedRules);
+    }
+    console.log(`✅ Seeded ${seedRules.length} initial Global Compatibility Rules in MongoDB.`);
+  } else {
+    console.log(`✅ Found ${existingGlobalCount} existing Global Compatibility Rules in MongoDB.`);
   }
 
   console.log(`\n🎉 Migration completed successfully!`);

@@ -18,6 +18,7 @@ import analyticsRouter from "./modules/analytics/analytics.controller.js";
 import blogRouter from "./modules/blog/blog.controller.js";
 import contactRouter from "./modules/contact/contact.controller.js";
 import supplierRouter from "./modules/supplier/supplier.controller.js";
+import globalRuleRouter from "./modules/globalRule/globalRule.controller.js";
 import { blogService } from "./modules/blog/blog.services.js";
 import { paymentService } from "./modules/payment/payment.services.js";
 import { startSubscriptionCron } from "./services/subscriptionCron.js";
@@ -176,6 +177,7 @@ export const bootstrap = async (): Promise<express.Application> => {
     app.use("/api/blogs", blogRouter);
     app.use("/api/contact", contactRouter);
     app.use("/api/suppliers", supplierRouter);
+    app.use("/api/global-rules", globalRuleRouter);
     app.post("/api/newsletter/subscribe", blogService.subscribeNewsletter);
     app.use("/api", analyticsRouter);
     app.post("/api/webhooks/kashier", paymentService.handleWebhook);

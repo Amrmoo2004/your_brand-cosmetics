@@ -96,6 +96,7 @@ class FormulaTemplateService {
       templates = await formulaTemplateModel
         .find(filter)
         .populate("packageId", "name")
+        .populate("excludedIngredients", "commercialName inciName")
         .populate("phases.phaseId", "name code description assignedCategories")
         .populate("phases.allowedCategories.categoryId", "name code iconEnum description")
         .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId technicalDescription usageGuidelines chemistry")
@@ -193,6 +194,7 @@ class FormulaTemplateService {
       template = await formulaTemplateModel
         .findById(id)
         .populate("packageId", "name")
+        .populate("excludedIngredients", "commercialName inciName")
         .populate("phases.phaseId", "name code description assignedCategories")
         .populate("phases.allowedCategories.categoryId", "name code iconEnum description")
         .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId technicalDescription usageGuidelines chemistry")
