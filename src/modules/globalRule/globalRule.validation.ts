@@ -3,11 +3,18 @@ import {
   RULE_SEVERITY_OPTIONS,
   RULE_TYPE_OPTIONS,
 } from "../DB/models/formulaTemplate.model.js";
-import { GLOBAL_RULE_SCOPES } from "../DB/models/globalRule.model.js";
+import { isValidGlobalRuleScope } from "../DB/models/globalRule.model.js";
+
+const scopeCategorySchema = z
+  .string()
+  .trim()
+  .refine(isValidGlobalRuleScope, {
+    message: "Invalid scopeCategory (must be a valid scope or PACKAGE:<packageId>)",
+  });
 
 export const createGlobalRuleSchema = z.object({
   name: z.string().min(2, "Rule name is required").max(160),
-  scopeCategory: z.enum(GLOBAL_RULE_SCOPES).optional().default("ALL"),
+  scopeCategory: scopeCategorySchema.optional().default("ALL"),
   ruleType: z.enum(RULE_TYPE_OPTIONS),
   conditionCategory: z.string().length(24, "Invalid condition category ID"),
   requiredCategory: z.string().length(24, "Invalid required category ID").optional(),
@@ -24,7 +31,7 @@ export const createGlobalRuleSchema = z.object({
 
 export const updateGlobalRuleSchema = z.object({
   name: z.string().min(2).max(160).optional(),
-  scopeCategory: z.enum(GLOBAL_RULE_SCOPES).optional(),
+  scopeCategory: scopeCategorySchema.optional(),
   ruleType: z.enum(RULE_TYPE_OPTIONS).optional(),
   conditionCategory: z.string().length(24).optional(),
   requiredCategory: z.string().length(24).optional(),

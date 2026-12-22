@@ -13,13 +13,23 @@ export const GLOBAL_RULE_SCOPES = [
   "ANHYDROUS",
   "EMULSION",
   "WATER_CONTAINING",
+  "CLINICAL_PEEL",
   "Skincare",
   "Haircare",
   "Organic",
   "Makeup",
 ] as const;
 
-export type GlobalRuleScope = (typeof GLOBAL_RULE_SCOPES)[number];
+export const PACKAGE_SCOPE_REGEX = /^PACKAGE:[a-fA-F0-9]{24}$/;
+
+export function isValidGlobalRuleScope(val: string): boolean {
+  return (
+    (GLOBAL_RULE_SCOPES as readonly string[]).includes(val) ||
+    PACKAGE_SCOPE_REGEX.test(val)
+  );
+}
+
+export type GlobalRuleScope = (typeof GLOBAL_RULE_SCOPES)[number] | `PACKAGE:${string}`;
 
 export interface IGlobalRule extends Document {
   name: string;
@@ -45,8 +55,11 @@ const globalRuleSchema = new Schema<IGlobalRule>(
     },
     scopeCategory: {
       type: String,
-      enum: GLOBAL_RULE_SCOPES,
       default: "ALL",
+      validate: {
+        validator: (v: string) => isValidGlobalRuleScope(v),
+        message: "Invalid scopeCategory (must be a valid scope or PACKAGE:<packageId>)",
+      },
     },
     ruleType: {
       type: String,

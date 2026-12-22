@@ -190,11 +190,11 @@ export const bootstrap = async (): Promise<express.Application> => {
         import("./modules/ingredient/ingredient.services.js").then(({ ingredientService }) =>
             ingredientService.warmCache()
         ),
-        import("./modules/DB/models/subscriptionPackage.model.js").then(
-            async ({ subscriptionPackageModel }) => {
+        import("./modules/subscriptionPackage/subscriptionPackage.services.js").then(
+            async ({ fetchPackagesWithTemplateCounts }) => {
                 const { memoryCache } = await import("./utilites/cache/memoryCache.js");
-                const pkgs = await subscriptionPackageModel.find().sort({ price: 1 }).lean();
-                memoryCache.set("packages:all", pkgs, 5 * 60 * 1000);
+                const pkgs = await fetchPackagesWithTemplateCounts();
+                memoryCache.set("packages:all", pkgs, 2 * 60 * 1000);
             }
         ),
     ]).catch(() => {});

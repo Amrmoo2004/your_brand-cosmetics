@@ -43,6 +43,7 @@ class FormulaTemplateService {
       stripUndefined({ ...data, createdBy: userId }) as any
     );
     memoryCache.invalidatePrefix("templates:");
+    memoryCache.invalidatePrefix("packages:");
 
     res.status(201).json({
       message: "Formula Template created successfully",
@@ -65,6 +66,11 @@ class FormulaTemplateService {
       overridePackageId,
       createdBy: userId,
     });
+
+    if (!dryRun) {
+      memoryCache.invalidatePrefix("templates:");
+      memoryCache.invalidatePrefix("packages:");
+    }
 
     res.status(dryRun ? 200 : 201).json({
       message: dryRun
@@ -277,6 +283,7 @@ class FormulaTemplateService {
       throw new BadRequestException("Formula Template not found");
     }
     memoryCache.invalidatePrefix("templates:");
+    memoryCache.invalidatePrefix("packages:");
 
     res.status(200).json({
       message: "Formula Template updated successfully",
@@ -292,6 +299,7 @@ class FormulaTemplateService {
       throw new BadRequestException("Formula Template not found");
     }
     memoryCache.invalidatePrefix("templates:");
+    memoryCache.invalidatePrefix("packages:");
 
     res.status(200).json({
       message: "Formula Template deleted successfully",

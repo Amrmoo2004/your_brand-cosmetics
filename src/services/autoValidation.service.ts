@@ -37,16 +37,25 @@ function canonicalCategoryFamily(catName?: string): string {
 }
 
 export function templateMatchesGlobalScope(
-  template: { category?: string; formulaType?: string; templateName?: string } | null,
+  template: { category?: string; formulaType?: string; templateName?: string; packageId?: any } | null,
   scopeCategory?: string
 ): boolean {
   if (!scopeCategory || scopeCategory === "ALL") return true;
   if (!template) return scopeCategory === "ALL";
 
+  if (String(scopeCategory).startsWith("PACKAGE:")) {
+    const targetPkgId = String(scopeCategory).slice("PACKAGE:".length).trim();
+    const tplPkgId =
+      typeof template.packageId === "object" && template.packageId
+        ? String(template.packageId._id || template.packageId.id || "")
+        : String(template.packageId || "");
+    return Boolean(targetPkgId && tplPkgId && tplPkgId === targetPkgId);
+  }
+
   const cat = String(template.category || "").toLowerCase().replace(/\s+/g, "");
   const ft = String(template.formulaType || "").toLowerCase();
   const tn = String(template.templateName || "").toLowerCase();
-  const combined = `${ft} ${tn}`;
+  const combined = `${cat} ${ft} ${tn}`;
 
   if (["skincare", "haircare", "organic", "makeup"].includes(scopeCategory.toLowerCase())) {
     const s = scopeCategory.toLowerCase();
@@ -62,6 +71,10 @@ export function templateMatchesGlobalScope(
       (/\boil\b/i.test(ft) && !/\boil[- ]free\b/i.test(ft)));
 
   switch (scopeCategory) {
+    case "CLINICAL_PEEL":
+      return /\b(clinical|peel|peeling|resurfacing|aha|bha|pha|tca|jessner|acid\s+peel|exfoliat|post[- ]?procedure|derm)\b/i.test(
+        combined
+      );
     case "ANHYDROUS":
       return isAnhydrous;
     case "AQUEOUS_CLEAR":
