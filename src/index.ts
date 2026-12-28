@@ -6,6 +6,10 @@ async function startServer() {
     try {
         const app = await bootstrap();
         const server = http.createServer(app);
+        // Align keep-alive with Nginx (60s) and protect against Slowloris attacks
+        server.keepAliveTimeout = 65_000;
+        server.headersTimeout = 66_000;
+        server.requestTimeout = 30_000;
         const port = Number(process.env.PORT) || 3000;
 
         server.listen(port, "0.0.0.0", () => {

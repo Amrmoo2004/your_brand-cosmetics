@@ -94,14 +94,16 @@ export function verifyKashierRedirectSignature(
       .join(".")
   );
 
+  const expandedKeys = new Set<string>(keys);
   for (const k of keys) {
     if (k.includes("$")) {
-      const parts = k.split("$").filter(Boolean);
-      keys.push(...parts);
+      for (const part of k.split("$").filter(Boolean)) {
+        expandedKeys.add(part);
+      }
     }
   }
 
-  for (const k of new Set(keys)) {
+  for (const k of expandedKeys) {
     for (const str of candidates) {
       const expected = crypto.createHmac("sha256", k).update(str).digest("hex");
       if (safeHexEqual(expected, signature)) {

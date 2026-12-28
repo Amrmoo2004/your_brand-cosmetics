@@ -1,5 +1,6 @@
 import cron from "node-cron";
 import { userModel } from "../modules/DB/models/user.model.js";
+import { memoryCache } from "../utilites/cache/memoryCache.js";
 
 /**
  * Subscription Expiry Cron Job
@@ -32,6 +33,8 @@ export const startSubscriptionCron = (): void => {
       const expiredCount = result.modifiedCount;
 
       if (expiredCount > 0) {
+        memoryCache.invalidatePrefix("auth:user:");
+        memoryCache.invalidatePrefix("subscription:");
         console.log(
           `[Subscription Cron] ⏰ Marked ${expiredCount} subscription(s) as expired at ${now.toISOString()}`
         );

@@ -211,4 +211,8 @@ const mbrSchema = new Schema<IMbr>(
   }
 );
 
+mbrSchema.index({ createdBy: 1, updatedAt: -1 });
+mbrSchema.index({ formulaId: 1 });
+mbrSchema.index({ updatedAt: -1 });
+
 export const mbrModel = mongoose.model<IMbr>("Mbr", mbrSchema);

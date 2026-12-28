@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from "express";
-import { verifyAccessToken } from "../utilites/token/token.js";
+import { verifyAccessToken, hashToken } from "../utilites/token/token.js";
 import { getAccessTokenFromCookie } from "../utilites/token/cookie.js";
 import { tokenBlacklistModel } from "../modules/DB/models/tokenBlacklist.model.js";
 import { ApplicationException } from "../utilites/response/response.js";
@@ -22,7 +22,7 @@ export const protect = async (req: Request, res: Response, next: NextFunction) =
       throw new ApplicationException("Invalid or expired session, please refresh", 401);
     }
 
-    const blCacheKey = `auth:bl:${token}`;
+    const blCacheKey = `auth:bl:${hashToken(token)}`;
     const userCacheKey = `auth:user:${decoded.id}`;
 
     let isBlacklisted = memoryCache.get<boolean>(blCacheKey);

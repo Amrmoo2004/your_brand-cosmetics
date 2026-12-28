@@ -31,6 +31,38 @@ const FAILURE_STATUSES = [
  * - monthly -> the package's own duration if it is a short (< 365d) period, else 30 days
  * - legacy orders without a stored billing cycle keep the old behaviour (package.durationDays)
  */
+function computeEffectiveBasePrice(pkg: {
+  price?: number;
+  offerType?: string;
+  offerValue?: number;
+}): number {
+  const basePrice = Math.max(0, Number(pkg?.price || 0));
+  const offerType = String(pkg?.offerType || "none").toLowerCase();
+  const offerValue = Number(pkg?.offerValue);
+
+  if (
+    basePrice > 0 &&
+    offerType === "percentage" &&
+    Number.isFinite(offerValue) &&
+    offerValue > 0 &&
+    offerValue <= 100
+  ) {
+    return Number(Math.max(0, basePrice * (1 - offerValue / 100)).toFixed(2));
+  }
+
+  if (
+    basePrice > 0 &&
+    offerType === "fixed" &&
+    Number.isFinite(offerValue) &&
+    offerValue >= 0 &&
+    offerValue < basePrice
+  ) {
+    return Number(offerValue.toFixed(2));
+  }
+
+  return Number(basePrice.toFixed(2));
+}
+
 function computeAccessDays(
   order: { billingCycle?: string | null },
   pkg: { durationDays?: number } | null | undefined,
@@ -105,11 +137,16 @@ class PaymentService {
       ? "monthly"
       : billingCycle;
     const discount = (subscriptionPackage as any).annualDiscountPercent ?? 20;
+    const effectiveBasePrice = computeEffectiveBasePrice(subscriptionPackage as any);
     const finalPrice = !allowMonthly
-      ? subscriptionPackage.price
+      ? effectiveBasePrice
       : effectiveCycle === "yearly"
-      ? Number((subscriptionPackage.price * 12 * (1 - discount / 100)).toFixed(2))
-      : subscriptionPackage.price;
+      ? Number((effectiveBasePrice * 12 * (1 - discount / 100)).toFixed(2))
+      : effectiveBasePrice;
+
+    if (finalPrice <= 0) {
+      throw new BadRequestException("Free packages do not require payment checkout");
+    }
 
     const amount = finalPrice.toFixed(2);
     const currency = subscriptionPackage.currency || "EGP";
@@ -228,8 +265,20 @@ class PaymentService {
       .findById(order.packageId)
       .lean();
 
-    const wasAlreadyPaid = order.status === "paid";
-    if (wasAlreadyPaid) {
+    const paidAt = new Date();
+    const claimedOrder = await orderModel.findOneAndUpdate(
+      { _id: order._id, status: { $ne: "paid" } },
+      {
+        $set: {
+          status: "paid",
+          paidAt,
+          ...(effTransactionId ? { transactionId: String(effTransactionId) } : {}),
+        },
+      },
+      { returnDocument: "after" }
+    );
+
+    if (!claimedOrder) {
       // Already activated (by webhook or an earlier redirect) — don't extend/reset the end date again
       const existingUser = await userModel
         .findById(userId)
@@ -244,12 +293,7 @@ class PaymentService {
       return;
     }
 
-    order.status = "paid";
-    if (effTransactionId) order.transactionId = String(effTransactionId);
-    order.paidAt = new Date();
-    await order.save();
-
-    const durationDays = computeAccessDays(order, subscriptionPackage, 30);
+    const durationDays = computeAccessDays(claimedOrder, subscriptionPackage, 30);
     const subscriptionEndDate = new Date();
     subscriptionEndDate.setDate(subscriptionEndDate.getDate() + durationDays);
 
@@ -274,13 +318,13 @@ class PaymentService {
           [updatedUser.firstName, updatedUser.lastName].filter(Boolean).join(" ") ||
           "Valued Customer",
         customerEmail: updatedUser.email,
-        orderId: order.kashierOrderId,
-        transactionId: order.transactionId,
+        orderId: claimedOrder.kashierOrderId,
+        transactionId: claimedOrder.transactionId,
         packageName: subscriptionPackage?.name || "Subscription Plan",
-        amount: order.amount,
-        currency: order.currency || "EGP",
-        paymentMethod: order.paymentMethod || "Card",
-        paidAt: order.paidAt || new Date(),
+        amount: claimedOrder.amount,
+        currency: claimedOrder.currency || "EGP",
+        paymentMethod: claimedOrder.paymentMethod || "Card",
+        paidAt: claimedOrder.paidAt || paidAt,
         subscriptionEndDate,
       });
     }
@@ -408,25 +452,35 @@ class PaymentService {
           return;
         }
 
-        // Update order to paid
-        order.status = "paid";
-        order.transactionId = transactionId || undefined;
-        order.paymentMethod = paymentMethod || method || undefined;
-        order.paidAt = new Date();
+        // Atomically claim the order to prevent double-activation race with verifyRedirect
+        const paidAt = new Date();
+        const encryptedCardToken = cardToken ? encrypt(cardToken) : undefined;
+        const claimedOrder = await orderModel.findOneAndUpdate(
+          { _id: order._id, status: { $ne: "paid" } },
+          {
+            $set: {
+              status: "paid",
+              paidAt,
+              ...(transactionId ? { transactionId } : {}),
+              ...(paymentMethod || method ? { paymentMethod: paymentMethod || method } : {}),
+              ...(encryptedCardToken ? { cardToken: encryptedCardToken } : {}),
+            },
+          },
+          { returnDocument: "after" }
+        );
 
-        // Save card token on order if provided
-        if (cardToken) {
-          order.cardToken = cardToken;
+        if (!claimedOrder) {
+          console.log(`[Kashier Webhook] Order ${merchantOrderId} already paid — skipping`);
+          res.status(200).json({ message: "Already processed" });
+          return;
         }
-
-        await order.save();
 
         // 6. Fetch the package to get durationDays
         const subscriptionPackage = await subscriptionPackageModel
-          .findById(order.packageId)
+          .findById(claimedOrder.packageId)
           .lean();
 
-        const durationDays = computeAccessDays(order, subscriptionPackage, 365);
+        const durationDays = computeAccessDays(claimedOrder, subscriptionPackage, 365);
 
         // 7. Calculate subscription end date
         const subscriptionEndDate = new Date();
@@ -434,7 +488,7 @@ class PaymentService {
 
         // 8. Build the user update object
         const userUpdate: Record<string, unknown> = {
-          $addToSet: { purchasedPackages: order.packageId },
+          $addToSet: { purchasedPackages: claimedOrder.packageId },
           $set: {
             planStatus: "active",
             subscriptionEndDate,
@@ -442,8 +496,8 @@ class PaymentService {
         };
 
         // 9. Save card token on user (encrypted) if provided — for future renewals
-        if (cardToken) {
-          (userUpdate.$set as Record<string, unknown>).cardToken = encrypt(cardToken);
+        if (encryptedCardToken) {
+          (userUpdate.$set as Record<string, unknown>).cardToken = encryptedCardToken;
 
           if (cardLastFour) {
             (userUpdate.$set as Record<string, unknown>).cardLastFour = cardLastFour;
@@ -454,12 +508,12 @@ class PaymentService {
         }
 
         const updatedUser = await userModel.findByIdAndUpdate(
-          order.userId,
+          claimedOrder.userId,
           userUpdate,
           { returnDocument: "after" }
         );
-        memoryCache.delete(`auth:user:${String(order.userId)}`);
-        memoryCache.delete(`subscription:${String(order.userId)}`);
+        memoryCache.delete(`auth:user:${String(claimedOrder.userId)}`);
+        memoryCache.delete(`subscription:${String(claimedOrder.userId)}`);
         memoryCache.invalidatePrefix("templates:list:");
 
         if (updatedUser?.email) {
@@ -468,14 +522,14 @@ class PaymentService {
               [updatedUser.firstName, updatedUser.lastName].filter(Boolean).join(" ") ||
               "Valued Customer",
             customerEmail: updatedUser.email,
-            orderId: order.kashierOrderId,
-            transactionId: order.transactionId,
+            orderId: claimedOrder.kashierOrderId,
+            transactionId: claimedOrder.transactionId,
             packageName: subscriptionPackage?.name || "Subscription Plan",
-            amount: order.amount,
-            currency: order.currency || "EGP",
-            paymentMethod: order.paymentMethod || cardBrand || "Card",
+            amount: claimedOrder.amount,
+            currency: claimedOrder.currency || "EGP",
+            paymentMethod: claimedOrder.paymentMethod || cardBrand || "Card",
             cardLastFour: cardLastFour || undefined,
-            paidAt: order.paidAt || new Date(),
+            paidAt: claimedOrder.paidAt || paidAt,
             subscriptionEndDate,
           });
         }
@@ -565,19 +619,20 @@ class PaymentService {
 
     // Generate new order ID for the renewal
     const kashierOrderId = `RNW-${crypto.randomUUID()}`;
-    const amount = subscriptionPackage.price.toFixed(2);
+    const renewalPrice = computeEffectiveBasePrice(subscriptionPackage as any);
+    const amount = renewalPrice.toFixed(2);
     const currency = subscriptionPackage.currency || "EGP";
 
-    // Create a pending renewal order
+    // Create a pending renewal order (store encrypted cardToken, never plaintext)
     const order = await orderModel.create({
       userId,
       packageId: lastOrder.packageId,
       kashierOrderId,
-      amount: subscriptionPackage.price,
+      amount: renewalPrice,
       currency,
       status: "pending",
       paymentMethod: "card_token",
-      cardToken: decryptedToken,
+      cardToken: user.cardToken,
     });
 
     // Build Kashier token charge URL
@@ -612,6 +667,7 @@ class PaymentService {
 
     const orders = await orderModel
       .find({ userId })
+      .select("-cardToken")
       .populate("packageId", "name description price currency durationDays")
       .sort({ createdAt: -1 })
       .lean();
@@ -636,6 +692,7 @@ class PaymentService {
 
     const order = await orderModel
       .findOne({ _id: orderId, userId } as any)
+      .select("-cardToken")
       .populate("packageId", "name description price currency durationDays")
       .lean();
 

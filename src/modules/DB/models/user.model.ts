@@ -128,4 +128,7 @@ const userSchema = new Schema<IUser>(
   }
 );
 
+userSchema.index({ planStatus: 1, subscriptionEndDate: 1 });
+userSchema.index({ googleId: 1 }, { sparse: true });
+
 export const userModel = mongoose.model<IUser>("User", userSchema);

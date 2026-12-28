@@ -85,15 +85,19 @@ class BlogService {
     try {
       const { all, category, featured, search } = req.query;
       const includeDrafts = all === "true" && (await isRequestFromAdmin(req));
-      const cacheKey = `blogs:list:${JSON.stringify({ includeDrafts, category, featured, search })}`;
-      const cached = memoryCache.get<any[]>(cacheKey);
-      if (cached) {
-        res.status(200).json({
-          message: "Articles retrieved successfully",
-          count: cached.length,
-          blogs: cached,
-        });
-        return;
+      const trimmedSearch = typeof search === "string" ? search.trim().slice(0, 100) : "";
+      const shouldCache = !trimmedSearch;
+      const cacheKey = `blogs:list:${JSON.stringify({ includeDrafts, category, featured })}`;
+      if (shouldCache) {
+        const cached = memoryCache.get<any[]>(cacheKey);
+        if (cached) {
+          res.status(200).json({
+            message: "Articles retrieved successfully",
+            count: cached.length,
+            blogs: cached,
+          });
+          return;
+        }
       }
 
       const filter: any = {};
@@ -106,8 +110,8 @@ class BlogService {
       if (featured === "true") {
         filter.featured = true;
       }
-      if (search && typeof search === "string" && search.trim()) {
-        const regex = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+      if (trimmedSearch) {
+        const regex = new RegExp(trimmedSearch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
         filter.$or = [
           { titleEn: regex },
           { titleAr: regex },
@@ -124,7 +128,9 @@ class BlogService {
         .sort({ publishedAt: -1, createdAt: -1 })
         .lean();
 
-      memoryCache.set(cacheKey, blogs, 5 * 60 * 1000);
+      if (shouldCache) {
+        memoryCache.set(cacheKey, blogs, 5 * 60 * 1000);
+      }
 
       res.status(200).json({
         message: "Articles retrieved successfully",

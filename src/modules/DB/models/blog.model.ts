@@ -66,4 +66,7 @@ const blogSchema = new Schema<IBlog>(
   { timestamps: true }
 );
 
+blogSchema.index({ status: 1, featured: -1, publishedAt: -1 });
+blogSchema.index({ status: 1, category: 1, publishedAt: -1 });
+
 export const blogModel = model<IBlog>("Blog", blogSchema);

@@ -23,12 +23,9 @@ import { blogService } from "./modules/blog/blog.services.js";
 import { paymentService } from "./modules/payment/payment.services.js";
 import { startSubscriptionCron } from "./services/subscriptionCron.js";
 import { sanitizePayload } from "./utilites/security/inputGuards.js";
+import { ApplicationException } from "./utilites/response/response.js";
 import swaggerUi from "swagger-ui-express";
 import fs from "fs";
-
-const swaggerDocument = JSON.parse(
-    fs.readFileSync(new URL("../swagger.json", import.meta.url), "utf8")
-);
 
 export const bootstrap = async (): Promise<express.Application> => {
     dotenv.config();
@@ -63,7 +60,7 @@ export const bootstrap = async (): Promise<express.Application> => {
             if (isOriginAllowed(origin)) {
                 return callback(null, true);
             }
-            return callback(new Error(`CORS blocked for origin: ${origin}`));
+            return callback(new ApplicationException(`CORS blocked for origin: ${origin}`, 403));
         },
         methods: "GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS",
         allowedHeaders: ["Content-Type", "Authorization"],
@@ -161,10 +158,19 @@ export const bootstrap = async (): Promise<express.Application> => {
         const hasAuthCookie =
             typeof req.headers.cookie === "string" &&
             (req.headers.cookie.includes("ybc_access=") || req.headers.cookie.includes("ybc_refresh="));
-        const origin = req.headers.origin;
-        if (hasAuthCookie && origin && !isOriginAllowed(origin)) {
-            res.status(403).json({ err_message: "Cross-origin state-changing request blocked" });
-            return;
+        if (hasAuthCookie) {
+            let sourceOrigin = req.headers.origin;
+            if (!sourceOrigin && typeof req.headers.referer === "string") {
+                try {
+                    sourceOrigin = new URL(req.headers.referer).origin;
+                } catch {
+                    sourceOrigin = "";
+                }
+            }
+            if (sourceOrigin && !isOriginAllowed(sourceOrigin)) {
+                res.status(403).json({ err_message: "Cross-origin state-changing request blocked" });
+                return;
+            }
         }
         next();
     });
@@ -213,6 +219,9 @@ export const bootstrap = async (): Promise<express.Application> => {
 
     // Routes
     if (!isProd || process.env.ENABLE_SWAGGER === "true") {
+        const swaggerDocument = JSON.parse(
+            fs.readFileSync(new URL("../swagger.json", import.meta.url), "utf8")
+        );
         app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
     }
     app.use("/auth", authRouter);

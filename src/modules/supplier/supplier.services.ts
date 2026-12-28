@@ -46,19 +46,22 @@ class SupplierService {
 
   // Public: list ONLY approved suppliers for the public directory
   getPublicApproved = async (req: Request, res: Response): Promise<void> => {
-    const specialty = String(req.query.specialty || "").trim();
-    const country = String(req.query.country || "").trim();
-    const q = String(req.query.q || "").trim();
+    const specialty = String(req.query.specialty || "").trim().slice(0, 80);
+    const country = String(req.query.country || "").trim().slice(0, 80);
+    const q = String(req.query.q || "").trim().slice(0, 100);
 
-    const cacheKey = `${PUBLIC_CACHE_PREFIX}${specialty}|${country}|${q.toLowerCase()}`;
-    const cached = memoryCache.get<any[]>(cacheKey);
-    if (cached) {
-      res.status(200).json({
-        message: "Approved suppliers retrieved successfully",
-        count: cached.length,
-        suppliers: cached,
-      });
-      return;
+    const shouldCache = !q;
+    const cacheKey = `${PUBLIC_CACHE_PREFIX}${specialty}|${country}`;
+    if (shouldCache) {
+      const cached = memoryCache.get<any[]>(cacheKey);
+      if (cached) {
+        res.status(200).json({
+          message: "Approved suppliers retrieved successfully",
+          count: cached.length,
+          suppliers: cached,
+        });
+        return;
+      }
     }
 
     const filter: Record<string, any> = { status: "approved" };
@@ -83,7 +86,9 @@ class SupplierService {
       .sort({ isFeatured: -1, createdAt: -1 })
       .lean();
 
-    memoryCache.set(cacheKey, suppliers, 2 * 60 * 1000);
+    if (shouldCache) {
+      memoryCache.set(cacheKey, suppliers, 2 * 60 * 1000);
+    }
 
     res.status(200).json({
       message: "Approved suppliers retrieved successfully",

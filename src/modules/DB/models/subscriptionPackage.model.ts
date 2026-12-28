@@ -1,5 +1,7 @@
 import mongoose, { Document, Schema } from "mongoose";
 
+export type PackageOfferType = "none" | "percentage" | "fixed";
+
 export interface ISubscriptionPackage extends Document {
   name: string;
   description: string;
@@ -7,6 +9,9 @@ export interface ISubscriptionPackage extends Document {
   allowMonthly: boolean;
   allowYearly: boolean;
   annualDiscountPercent: number;
+  offerType: PackageOfferType;
+  offerValue: number;
+  offerLabel?: string;
   currency: string;
   durationDays: number;
   features: string[];
@@ -45,6 +50,22 @@ const subscriptionPackageSchema = new Schema<ISubscriptionPackage>(
       min: 0,
       max: 80,
     },
+    offerType: {
+      type: String,
+      enum: ["none", "percentage", "fixed"],
+      default: "none",
+    },
+    offerValue: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    offerLabel: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+      default: "",
+    },
     currency: {
       type: String,
       default: "USD",
@@ -73,6 +94,8 @@ const subscriptionPackageSchema = new Schema<ISubscriptionPackage>(
     timestamps: true,
   }
 );
+
+subscriptionPackageSchema.index({ activeStatus: 1, price: 1 });
 
 export const subscriptionPackageModel = mongoose.model<ISubscriptionPackage>(
   "SubscriptionPackage",

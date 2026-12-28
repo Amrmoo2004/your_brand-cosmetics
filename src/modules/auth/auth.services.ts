@@ -27,6 +27,14 @@ const MAX_OTP_ATTEMPTS = 5;
 const OTP_ATTEMPT_TTL_MS = 15 * 60 * 1000;
 const OTP_COOLDOWN_MS = 60 * 1000;
 
+let cachedGoogleClient: { clientId: string; client: OAuth2Client } | null = null;
+const getGoogleOAuthClient = (clientId: string): OAuth2Client => {
+  if (!cachedGoogleClient || cachedGoogleClient.clientId !== clientId) {
+    cachedGoogleClient = { clientId, client: new OAuth2Client(clientId) };
+  }
+  return cachedGoogleClient.client;
+};
+
 class AuthService {
   constructor() { }
 
@@ -320,12 +328,7 @@ class AuthService {
       throw new ApplicationException("Refresh session missing, please login again", 401);
     }
 
-    const blacklisted = await tokenBlacklistModel.findOne({ token: refreshToken });
-    if (blacklisted) {
-      clearAuthCookies(res);
-      throw new ApplicationException("Refresh token has been revoked", 401);
-    }
-
+    // Verify JWT signature & expiry synchronously BEFORE hitting MongoDB
     let decoded: any;
     try {
       decoded = verifyRefreshToken(refreshToken);
@@ -334,7 +337,16 @@ class AuthService {
       throw new ApplicationException("Invalid or expired refresh session", 401);
     }
 
-    const user = await userModel.findById(decoded.id).select("+refreshTokenHash");
+    const [blacklisted, user] = await Promise.all([
+      tokenBlacklistModel.exists({ token: refreshToken }),
+      userModel.findById(decoded.id).select("+refreshTokenHash"),
+    ]);
+
+    if (blacklisted) {
+      clearAuthCookies(res);
+      throw new ApplicationException("Refresh token has been revoked", 401);
+    }
+
     if (!user || !user.refreshTokenHash) {
       clearAuthCookies(res);
       throw new ApplicationException("Session no longer valid, please login again", 401);
@@ -372,29 +384,32 @@ class AuthService {
     const accessToken = getAccessTokenFromCookie(req);
     const refreshToken = getRefreshTokenFromCookie(req);
 
+    const ops: Promise<any>[] = [];
+
     if (accessToken) {
-      memoryCache.set(`auth:bl:${accessToken}`, true, 16 * 60 * 1000);
-      const exists = await tokenBlacklistModel.findOne({ token: accessToken });
-      if (!exists) {
-        await tokenBlacklistModel.create({ token: accessToken }).catch(() => {});
-      }
+      memoryCache.set(`auth:bl:${hashToken(accessToken)}`, true, 16 * 60 * 1000);
+      ops.push(tokenBlacklistModel.create({ token: accessToken }).catch(() => {}));
     }
 
     if (refreshToken) {
-      const exists = await tokenBlacklistModel.findOne({ token: refreshToken });
-      if (!exists) {
-        await tokenBlacklistModel.create({ token: refreshToken }).catch(() => {});
-      }
+      ops.push(tokenBlacklistModel.create({ token: refreshToken }).catch(() => {}));
       try {
         const decoded: any = verifyRefreshToken(refreshToken);
         if (decoded?.id) {
-          await userModel.findByIdAndUpdate(decoded.id, {
-            $unset: { refreshTokenHash: 1 },
-          });
+          memoryCache.delete(`auth:user:${String(decoded.id)}`);
+          ops.push(
+            userModel
+              .findByIdAndUpdate(decoded.id, { $unset: { refreshTokenHash: 1 } })
+              .catch(() => {})
+          );
         }
       } catch {
         // ignore expired refresh token during logout
       }
+    }
+
+    if (ops.length > 0) {
+      await Promise.all(ops);
     }
 
     clearAuthCookies(res);
@@ -412,7 +427,7 @@ class AuthService {
       throw new BadRequestException("GOOGLE_CLIENT_ID is not configured on the server");
     }
 
-    const googleClient = new OAuth2Client(googleClientId);
+    const googleClient = getGoogleOAuthClient(googleClientId);
     let ticket;
     try {
       ticket = await googleClient.verifyIdToken({
@@ -428,13 +443,18 @@ class AuthService {
       throw new BadRequestException("Invalid Google token");
     }
 
-    const { email, given_name, family_name, sub } = payload;
+    const { email, email_verified, given_name, family_name, sub } = payload;
 
     if (!email) {
       throw new BadRequestException("Email not provided from Google");
     }
 
-    let user = await userModel.findOne({ email });
+    if (email_verified === false) {
+      throw new BadRequestException("Google account email is not verified");
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    let user = await userModel.findOne({ email: normalizedEmail });
 
     if (!user) {
       // Create a new user
@@ -443,7 +463,7 @@ class AuthService {
         lastName: family_name || "Member",
         companyName: "N/A",
         country: "N/A",
-        email,
+        email: normalizedEmail,
         googleId: sub,
         isVerified: true,
       });
@@ -473,8 +493,9 @@ class AuthService {
     const userId = (req as any).user._id;
     const user = await userModel
       .findById(userId)
-      .select("-password -otp -otpExpiresAt -cardToken")
-      .populate("purchasedPackages");
+      .select("-password -otp -otpExpiresAt -cardToken -refreshTokenHash")
+      .populate("purchasedPackages")
+      .lean();
     if (!user) {
       throw new BadRequestException("User not found");
     }
@@ -550,7 +571,11 @@ class AuthService {
     }
 
     user.password = await generatehash({ plaintext: newPassword });
+    user.refreshTokenHash = undefined;
     await user.save();
+
+    memoryCache.delete(`auth:user:${String(userId)}`);
+    await this.issueSession(res, user);
 
     res.status(200).json({ message: "Password updated successfully" });
   };

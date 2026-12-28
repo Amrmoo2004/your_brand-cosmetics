@@ -143,17 +143,20 @@ class IngredientService {
 
   getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const query = validation.ingredientQuerySchema.parse(req.query);
-    const cacheKey = `ingredients:list:${JSON.stringify(query)}`;
-    const cached = memoryCache.get<any>(cacheKey);
-    if (cached) {
-      res.status(200).json(cached);
-      return;
+    const qLower = (query.q?.trim() || "").slice(0, 100).toLowerCase();
+    const shouldCache = !qLower;
+    const cacheKey = `ingredients:list:${JSON.stringify({ ...query, q: "" })}`;
+    if (shouldCache) {
+      const cached = memoryCache.get<any>(cacheKey);
+      if (cached) {
+        res.status(200).json(cached);
+        return;
+      }
     }
 
     const catalog = await this.getCatalog();
     const stats = this.computeStatsFromCatalog(catalog);
 
-    const qLower = query.q?.trim().toLowerCase() || "";
     const catParam = query.category?.trim() || "";
     const isCatObjectId = /^[a-fA-F0-9]{24}$/.test(catParam);
     const catLower = catParam.toLowerCase();
@@ -206,7 +209,9 @@ class IngredientService {
       ingredients: pageItems,
     };
 
-    memoryCache.set(cacheKey, payload, 5 * 60 * 1000);
+    if (shouldCache) {
+      memoryCache.set(cacheKey, payload, 5 * 60 * 1000);
+    }
     res.status(200).json(payload);
   };
 

@@ -60,6 +60,7 @@ const orderSchema = new Schema<IOrder>(
     },
     cardToken: {
       type: String,
+      select: false,
     },
     paidAt: {
       type: Date,
