@@ -18,6 +18,24 @@ export interface InvoiceEmailParams {
     subscriptionEndDate: Date;
 }
 
+export interface NewBlogEmailParams {
+    title: string;
+    excerpt?: string;
+    category?: string;
+    authorName?: string;
+    readTimeMinutes?: number;
+    articleUrl: string;
+    coverImageUrl?: string;
+}
+
+const escapeHtml = (value: string): string =>
+    String(value || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+
 export const htmlTemplate = ({ title, message, code }: EmailTemplateParams): string => {
     return `
     <!DOCTYPE html>
@@ -191,6 +209,80 @@ export const invoiceEmailTemplate = (params: InvoiceEmailParams): string => {
                             </td>
                         </tr>
 
+                    </table>
+                </td>
+            </tr>
+        </table>
+    </body>
+    </html>
+    `;
+};
+
+export const newBlogEmailTemplate = (params: NewBlogEmailParams): string => {
+    const safeTitle = escapeHtml(params.title || "New Article");
+    const safeExcerpt = escapeHtml(params.excerpt || "");
+    const safeCategory = escapeHtml(params.category || "Formulation");
+    const safeAuthor = escapeHtml(params.authorName || "Your Brand Editorial Team");
+    const readTime = Number(params.readTimeMinutes) > 0 ? `${params.readTimeMinutes} min read` : "";
+    const safeUrl = escapeHtml(params.articleUrl);
+    const hasHttpsCover =
+        typeof params.coverImageUrl === "string" &&
+        /^https:\/\//i.test(params.coverImageUrl.trim());
+    const safeCover = hasHttpsCover ? escapeHtml(params.coverImageUrl!.trim()) : "";
+
+    return `
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>${safeTitle} — Your Brand Cosmetics</title>
+    </head>
+    <body style="margin:0;padding:0;background-color:#F4FBF6;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1F2937;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F4FBF6;padding:36px 14px;">
+            <tr>
+                <td align="center">
+                    <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#FFFFFF;border-radius:18px;overflow:hidden;border:1px solid #DCEEE1;box-shadow:0 12px 32px rgba(0,59,27,0.07);">
+                        <tr>
+                            <td style="background:linear-gradient(135deg,#004A25 0%,#002B14 100%);padding:30px 34px;text-align:left;">
+                                <p style="margin:0 0 8px 0;font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:#B1F2BE;font-weight:700;">YOUR BRAND COSMETICS &bull; NEW ARTICLE</p>
+                                <h1 style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:24px;line-height:1.35;font-weight:700;color:#FFFFFF;">${safeTitle}</h1>
+                            </td>
+                        </tr>
+                        ${
+                            safeCover
+                                ? `<tr>
+                                    <td style="padding:0;">
+                                        <img src="${safeCover}" alt="${safeTitle}" style="display:block;width:100%;max-height:280px;object-fit:cover;border:0;" />
+                                    </td>
+                                   </tr>`
+                                : ""
+                        }
+                        <tr>
+                            <td style="padding:30px 34px;">
+                                <div style="margin-bottom:16px;">
+                                    <span style="display:inline-block;background-color:#EDF8F1;color:#004A25;font-size:12px;font-weight:700;padding:5px 12px;border-radius:999px;">${safeCategory}</span>
+                                    ${
+                                        readTime
+                                            ? `<span style="margin-left:10px;font-size:12px;color:#6B7280;">${escapeHtml(readTime)}</span>`
+                                            : ""
+                                    }
+                                </div>
+                                ${
+                                    safeExcerpt
+                                        ? `<p style="margin:0 0 22px 0;font-size:15px;line-height:1.7;color:#374151;">${safeExcerpt}</p>`
+                                        : ""
+                                }
+                                <p style="margin:0 0 26px 0;font-size:13px;color:#6B7280;">By <strong style="color:#003B1B;">${safeAuthor}</strong></p>
+                                <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#004A25;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:700;padding:13px 28px;border-radius:10px;">Read Full Article &rarr;</a>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="background-color:#F8FCF9;padding:18px 28px;text-align:center;font-size:12px;color:#6B7280;border-top:1px solid #E5EFE8;">
+                                You received this email because you have an account or newsletter subscription with Your Brand Cosmetics.<br/>
+                                &copy; ${new Date().getFullYear()} Your Brand Cosmetics. All rights reserved.
+                            </td>
+                        </tr>
                     </table>
                 </td>
             </tr>

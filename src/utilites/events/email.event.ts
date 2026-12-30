@@ -4,7 +4,10 @@ import {
     htmlTemplate,
     invoiceEmailTemplate,
     InvoiceEmailParams,
+    newBlogEmailTemplate,
 } from "../emails/emailTemplate.js";
+import { userModel } from "../../modules/DB/models/user.model.js";
+import { newsletterModel } from "../../modules/DB/models/newsletter.model.js";
 
 export const emailEmitter = new EventEmitter();
 
@@ -60,5 +63,73 @@ emailEmitter.on("sendInvoiceEmail", async (params: InvoiceEmailParams) => {
         console.log(`[Event] Invoice email sent successfully to ${params.customerEmail} for order ${params.orderId}`);
     } catch (error) {
         console.error(`[Event] Failed to send invoice email to ${params.customerEmail}:`, error);
+    }
+});
+
+// المستمع الرابع: إرسال إشعار بريد إلكتروني لجميع المستخدمين المسجلين عند نشر مقال جديد
+emailEmitter.on("sendNewBlogNotification", async (blog: any) => {
+    try {
+        if (!blog || blog.status !== "published") return;
+
+        const [users, subscribers] = await Promise.all([
+            userModel
+                .find({ email: { $exists: true, $ne: "" } })
+                .select("email")
+                .lean(),
+            newsletterModel
+                .find({ email: { $exists: true, $ne: "" } })
+                .select("email")
+                .lean(),
+        ]);
+
+        const recipientSet = new Set<string>();
+        for (const u of users) {
+            if (u?.email) recipientSet.add(String(u.email).trim().toLowerCase());
+        }
+        for (const s of subscribers) {
+            if (s?.email) recipientSet.add(String(s.email).trim().toLowerCase());
+        }
+
+        const recipients = Array.from(recipientSet).filter((e) => e.includes("@"));
+        if (recipients.length === 0) {
+            console.log("[Event] No recipients found for new blog notification.");
+            return;
+        }
+
+        const frontendBase = (
+            process.env.FRONTEND_URL || "https://yourbrandformulator.com"
+        ).replace(/\/$/, "");
+        const slugOrId = blog.slug || String(blog._id || "");
+        const articleUrl = `${frontendBase}/dashboard/article/${encodeURIComponent(slugOrId)}`;
+        const title = blog.titleEn || blog.titleAr || "New Article";
+        const excerpt = blog.excerptEn || blog.excerptAr || "";
+
+        const emailHtml = newBlogEmailTemplate({
+            title,
+            excerpt,
+            category: blog.category,
+            authorName: blog.authorName,
+            readTimeMinutes: blog.readTimeMinutes,
+            articleUrl,
+            coverImageUrl: blog.coverImage,
+        });
+
+        const fromEmail = process.env.BREVO_FROM_EMAIL || "no-reply@yourbrandformulator.com";
+        const batchSize = 40;
+        for (let i = 0; i < recipients.length; i += batchSize) {
+            const batch = recipients.slice(i, i + batchSize);
+            await sendemails({
+                to: fromEmail,
+                bcc: batch,
+                subject: `New Article: ${title}`,
+                html: emailHtml,
+            });
+        }
+
+        console.log(
+            `[Event] New blog notification sent to ${recipients.length} recipient(s) for "${title}"`
+        );
+    } catch (error) {
+        console.error("[Event] Failed to send new blog notification:", error);
     }
 });

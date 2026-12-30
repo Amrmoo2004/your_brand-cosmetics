@@ -8,6 +8,7 @@ import { stripUndefined } from "../../utilites/helpers/stripUndefined.js";
 import { getAccessTokenFromCookie } from "../../utilites/token/cookie.js";
 import { verifyAccessToken } from "../../utilites/token/token.js";
 import { memoryCache } from "../../utilites/cache/memoryCache.js";
+import { emailEmitter } from "../../utilites/events/email.event.js";
 import * as validation from "./blog.validation.js";
 
 function slugify(text: string): string {
@@ -71,6 +72,10 @@ class BlogService {
         }) as any
       );
       memoryCache.invalidatePrefix("blogs:");
+
+      if (blog.status === "published") {
+        emailEmitter.emit("sendNewBlogNotification", blog);
+      }
 
       res.status(201).json({
         message: "Article created successfully",
@@ -203,11 +208,16 @@ class BlogService {
         updatePayload.publishedAt = new Date(data.publishedAt);
       }
 
+      const wasPublished = existing.status === "published";
       const blog = await blogModel.findByIdAndUpdate(existing._id, updatePayload, {
         returnDocument: "after",
         runValidators: true,
       });
       memoryCache.invalidatePrefix("blogs:");
+
+      if (!wasPublished && blog?.status === "published") {
+        emailEmitter.emit("sendNewBlogNotification", blog);
+      }
 
       res.status(200).json({
         message: "Article updated successfully",
