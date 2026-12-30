@@ -788,8 +788,15 @@ export async function importTemplatesFromJson(opts: ImportJsonOptions) {
           .filter(Boolean)
       : [];
 
+    const rawTplId = String(tpl._id || tpl.id || "").trim();
     let existingDoc: { _id: any } | null = null;
-    if (pkg && templateName) {
+    if (rawTplId && mongoose.isValidObjectId(rawTplId)) {
+      existingDoc = await formulaTemplateModel
+        .findById(rawTplId)
+        .select("_id")
+        .lean();
+    }
+    if (!existingDoc && pkg && templateName) {
       existingDoc = await formulaTemplateModel
         .findOne({ templateName, packageId: pkg._id })
         .select("_id")
@@ -825,7 +832,7 @@ export async function importTemplatesFromJson(opts: ImportJsonOptions) {
     if (errors.length === 0 && pkg) {
       preparedUpserts.push({
         reportIndex: reportIdx,
-        filter: { templateName, packageId: pkg._id },
+        filter: existingDoc ? { _id: existingDoc._id } : { templateName, packageId: pkg._id },
         update: {
           $set: {
             templateName,
