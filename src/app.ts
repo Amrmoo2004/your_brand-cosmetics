@@ -2,7 +2,7 @@ import express, { Request, Response, NextFunction } from "express";
 import { ZodError } from "zod";
 import cors from "cors";
 import helmet from "helmet";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import dotenv from "dotenv";
 import compression from "compression";
 import authRouter from "./modules/auth/auth.controller.js";
@@ -83,10 +83,18 @@ export const bootstrap = async (): Promise<express.Application> => {
     app.use(compression());
 
     // ── Rate Limiters ─────────────────────────────────────────────────────────────
+    // Resolve real visitor IP behind Cloudflare + Nginx (with IPv6 subnet normalization)
+    const getClientIpKey = (req: Request): string => {
+        const cfIp = String(req.headers["cf-connecting-ip"] || "").trim();
+        const rawIp = cfIp || req.ip || req.socket?.remoteAddress || "127.0.0.1";
+        return ipKeyGenerator(rawIp);
+    };
+
     // Global: 1000 requests per 15 minutes per IP
     const globalLimiter = rateLimit({
         windowMs: 15 * 60 * 1000,
         max: 1000,
+        keyGenerator: getClientIpKey,
         standardHeaders: true,
         legacyHeaders: false,
         skip: (req) => req.method === "OPTIONS" || req.path === "/health",
@@ -97,6 +105,7 @@ export const bootstrap = async (): Promise<express.Application> => {
     const authLimiter = rateLimit({
         windowMs: 15 * 60 * 1000,
         max: 30,
+        keyGenerator: getClientIpKey,
         standardHeaders: true,
         legacyHeaders: false,
         skip: (req) => req.method === "OPTIONS" || req.path === "/me" || req.path === "/refresh",
@@ -107,6 +116,7 @@ export const bootstrap = async (): Promise<express.Application> => {
     const strictOtpLimiter = rateLimit({
         windowMs: 15 * 60 * 1000,
         max: 10,
+        keyGenerator: getClientIpKey,
         standardHeaders: true,
         legacyHeaders: false,
         skip: (req) => req.method === "OPTIONS",
@@ -120,6 +130,7 @@ export const bootstrap = async (): Promise<express.Application> => {
     const publicSubmissionLimiter = rateLimit({
         windowMs: 15 * 60 * 1000,
         max: 12,
+        keyGenerator: getClientIpKey,
         standardHeaders: true,
         legacyHeaders: false,
         skip: (req) => req.method !== "POST",
