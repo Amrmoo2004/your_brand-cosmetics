@@ -24,6 +24,7 @@ import { paymentService } from "./modules/payment/payment.services.js";
 import { startSubscriptionCron } from "./services/subscriptionCron.js";
 import { sanitizePayload } from "./utilites/security/inputGuards.js";
 import { ApplicationException } from "./utilites/response/response.js";
+import { MongoRateLimitStore } from "./utilites/security/rateLimitStore.js";
 import swaggerUi from "swagger-ui-express";
 import fs from "fs";
 
@@ -90,7 +91,7 @@ export const bootstrap = async (): Promise<express.Application> => {
         return ipKeyGenerator(rawIp);
     };
 
-    // Global: 1000 requests per 15 minutes per IP
+    // Global: 1000 requests per 15 minutes per IP (in-memory for speed; Cloudflare covers volumetric DoS)
     const globalLimiter = rateLimit({
         windowMs: 15 * 60 * 1000,
         max: 1000,
@@ -102,10 +103,14 @@ export const bootstrap = async (): Promise<express.Application> => {
     });
     app.use(globalLimiter);
 
+    // Sensitive limiters below persist in MongoDB so counters survive container restarts.
+    // passOnStoreError: never lock users out if the DB is briefly unreachable.
     const authLimiter = rateLimit({
         windowMs: 15 * 60 * 1000,
         max: 30,
         keyGenerator: getClientIpKey,
+        store: new MongoRateLimitStore("auth"),
+        passOnStoreError: true,
         standardHeaders: true,
         legacyHeaders: false,
         skip: (req) => req.method === "OPTIONS" || req.path === "/me" || req.path === "/refresh",
@@ -117,6 +122,8 @@ export const bootstrap = async (): Promise<express.Application> => {
         windowMs: 15 * 60 * 1000,
         max: 10,
         keyGenerator: getClientIpKey,
+        store: new MongoRateLimitStore("otp"),
+        passOnStoreError: true,
         standardHeaders: true,
         legacyHeaders: false,
         skip: (req) => req.method === "OPTIONS",
@@ -131,6 +138,8 @@ export const bootstrap = async (): Promise<express.Application> => {
         windowMs: 15 * 60 * 1000,
         max: 12,
         keyGenerator: getClientIpKey,
+        store: new MongoRateLimitStore("public"),
+        passOnStoreError: true,
         standardHeaders: true,
         legacyHeaders: false,
         skip: (req) => req.method !== "POST",

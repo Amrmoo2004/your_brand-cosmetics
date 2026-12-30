@@ -21,11 +21,32 @@ import {
 import { emailEmitter } from "../../utilites/events/email.event.js";
 import { OAuth2Client } from "google-auth-library";
 import { isSafeRasterImageSource, safeStringEqual } from "../../utilites/security/inputGuards.js";
+import { incrementCounter, getCounter, resetCounter } from "../../utilites/security/rateLimitStore.js";
 
 const generateOTP = () => crypto.randomInt(100000, 1000000).toString();
 const MAX_OTP_ATTEMPTS = 5;
 const OTP_ATTEMPT_TTL_MS = 15 * 60 * 1000;
 const OTP_COOLDOWN_MS = 60 * 1000;
+const MAX_LOGIN_FAILURES = 10;
+const LOGIN_LOCK_WINDOW_MS = 15 * 60 * 1000;
+
+/** OTPs are stored as SHA-256 hashes (prefixed) so a DB leak never exposes live codes. */
+const OTP_HASH_PREFIX = "OTP:";
+const hashOtp = (otp: string): string => `${OTP_HASH_PREFIX}${hashToken(otp)}`;
+const otpMatches = (stored: string | undefined | null, input: string): boolean => {
+  if (!stored || !input) return false;
+  if (stored.startsWith(OTP_HASH_PREFIX)) {
+    return safeStringEqual(stored, hashOtp(input));
+  }
+  // Legacy plaintext OTP issued before hashing rollout (expires within 10 minutes)
+  return /^\d{6}$/.test(stored) && safeStringEqual(stored, input);
+};
+
+/** Blacklist stores SHA-256 hashes of tokens, never raw JWTs. */
+const blacklistToken = (token: string) =>
+  tokenBlacklistModel.create({ token: hashToken(token) }).catch(() => {});
+const isTokenBlacklisted = (token: string) =>
+  tokenBlacklistModel.exists({ token: { $in: [hashToken(token), token] } });
 
 let cachedGoogleClient: { clientId: string; client: OAuth2Client } | null = null;
 const getGoogleOAuthClient = (clientId: string): OAuth2Client => {
@@ -70,7 +91,7 @@ class AuthService {
       country: data.country,
       email: normalizedEmail,
       password: hashedPassword,
-      otp,
+      otp: hashOtp(otp),
       otpExpiresAt,
       isVerified: true, // bypassed
     };
@@ -114,7 +135,7 @@ class AuthService {
     }
 
     const failKey = `otp:verify:fail:${data.email.toLowerCase()}`;
-    if (!user.otp || !safeStringEqual(user.otp, data.otp)) {
+    if (!user.otp || !otpMatches(user.otp, data.otp)) {
       const fails = (memoryCache.get<number>(failKey) || 0) + 1;
       memoryCache.set(failKey, fails, OTP_ATTEMPT_TTL_MS);
       if (fails >= MAX_OTP_ATTEMPTS) {
@@ -142,8 +163,23 @@ class AuthService {
     const data = validation.loginSchema.parse(req.body);
     const normalizedEmail = data.email.trim().toLowerCase();
 
+    // Per-account lockout (persistent across restarts) — stops distributed brute-force
+    // that rotates IPs to bypass the per-IP limiter.
+    const lockKey = `login:fail:${hashToken(normalizedEmail)}`;
+    const priorFailures = await getCounter(lockKey).catch(() => 0);
+    if (priorFailures >= MAX_LOGIN_FAILURES) {
+      throw new ApplicationException(
+        "Too many failed login attempts for this account. Please try again in 15 minutes or reset your password.",
+        429
+      );
+    }
+    const registerFailure = async () => {
+      await incrementCounter(lockKey, LOGIN_LOCK_WINDOW_MS).catch(() => {});
+    };
+
     const user = await userModel.findOne({ email: normalizedEmail });
     if (!user) {
+      await registerFailure();
       throw new BadRequestException("Invalid credentials");
     }
 
@@ -153,6 +189,7 @@ class AuthService {
           "This account was registered with Google Sign-In. Please continue with Google or use 'Forgot password?' to set a password."
         );
       }
+      await registerFailure();
       throw new BadRequestException("Invalid credentials");
     }
 
@@ -164,9 +201,11 @@ class AuthService {
     }
 
     if (!isMatch) {
+      await registerFailure();
       throw new BadRequestException("Invalid credentials");
     }
 
+    await resetCounter(lockKey).catch(() => {});
     await this.issueSession(res, user);
 
     res.status(200).json({
@@ -206,7 +245,7 @@ class AuthService {
     const otp = generateOTP();
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-    user.otp = otp;
+    user.otp = hashOtp(otp);
     user.otpExpiresAt = otpExpiresAt;
     await user.save();
 
@@ -239,7 +278,7 @@ class AuthService {
     }
 
     const failKey = `otp:reset:fail:${normalizedEmail}`;
-    if (!safeStringEqual(user.otp, data.otp)) {
+    if (!otpMatches(user.otp, data.otp)) {
       const fails = (memoryCache.get<number>(failKey) || 0) + 1;
       memoryCache.set(failKey, fails, OTP_ATTEMPT_TTL_MS);
       if (fails >= MAX_OTP_ATTEMPTS) {
@@ -289,7 +328,7 @@ class AuthService {
         throw new BadRequestException("Invalid or expired reset session. Please verify a new OTP.");
       }
     } else if (data.otp) {
-      if (user.otp.startsWith("RST:") || !safeStringEqual(user.otp, data.otp)) {
+      if (user.otp.startsWith("RST:") || !otpMatches(user.otp, data.otp)) {
         const fails = (memoryCache.get<number>(failKey) || 0) + 1;
         memoryCache.set(failKey, fails, OTP_ATTEMPT_TTL_MS);
         if (fails >= MAX_OTP_ATTEMPTS) {
@@ -316,6 +355,9 @@ class AuthService {
     user.refreshTokenHash = undefined;
     await user.save();
 
+    // Password reset also lifts any login lockout on this account
+    await resetCounter(`login:fail:${hashToken(normalizedEmail)}`).catch(() => {});
+
     res.status(200).json({
       message: "Password reset successfully. You can now login.",
     });
@@ -338,7 +380,7 @@ class AuthService {
     }
 
     const [blacklisted, user] = await Promise.all([
-      tokenBlacklistModel.exists({ token: refreshToken }),
+      isTokenBlacklisted(refreshToken),
       userModel.findById(decoded.id).select("+refreshTokenHash"),
     ]);
 
@@ -364,7 +406,7 @@ class AuthService {
     }
 
     // Blacklist old refresh token & issue brand-new rotated pair
-    await tokenBlacklistModel.create({ token: refreshToken }).catch(() => {});
+    await blacklistToken(refreshToken);
     await this.issueSession(res, user);
 
     res.status(200).json({
@@ -388,11 +430,11 @@ class AuthService {
 
     if (accessToken) {
       memoryCache.set(`auth:bl:${hashToken(accessToken)}`, true, 16 * 60 * 1000);
-      ops.push(tokenBlacklistModel.create({ token: accessToken }).catch(() => {}));
+      ops.push(blacklistToken(accessToken));
     }
 
     if (refreshToken) {
-      ops.push(tokenBlacklistModel.create({ token: refreshToken }).catch(() => {}));
+      ops.push(blacklistToken(refreshToken));
       try {
         const decoded: any = verifyRefreshToken(refreshToken);
         if (decoded?.id) {
@@ -435,7 +477,8 @@ class AuthService {
         audience: googleClientId,
       });
     } catch (err: any) {
-      throw new BadRequestException(`Google token verification failed: ${err?.message || "invalid token"}`);
+      console.warn(`[Google Auth] Token verification failed: ${err?.message || "unknown"}`);
+      throw new BadRequestException("Google sign-in failed. Please try again.");
     }
 
     const payload = ticket.getPayload();
@@ -579,10 +622,10 @@ class AuthService {
     const revokeOps: Promise<any>[] = [];
     if (oldAccessToken) {
       memoryCache.set(`auth:bl:${hashToken(oldAccessToken)}`, true, 16 * 60 * 1000);
-      revokeOps.push(tokenBlacklistModel.create({ token: oldAccessToken }).catch(() => {}));
+      revokeOps.push(blacklistToken(oldAccessToken));
     }
     if (oldRefreshToken) {
-      revokeOps.push(tokenBlacklistModel.create({ token: oldRefreshToken }).catch(() => {}));
+      revokeOps.push(blacklistToken(oldRefreshToken));
     }
     if (revokeOps.length > 0) {
       await Promise.all(revokeOps);
