@@ -105,6 +105,7 @@ class PaymentService {
       detectedCurrency: settings.autoDetectCurrency ? visitor.detectedCurrency : "EGP",
       usdExchangeRate: settings.usdExchangeRate,
       autoDetectCurrency: settings.autoDetectCurrency,
+      usdCheckoutEnabled: settings.usdCheckoutEnabled,
       supportedCurrencies: settings.autoDetectCurrency ? ["EGP", "USD"] : ["EGP"],
     });
   };
@@ -123,6 +124,9 @@ class PaymentService {
     if (data.autoDetectCurrency !== undefined) {
       updateFields.autoDetectCurrency = data.autoDetectCurrency;
     }
+    if (data.usdCheckoutEnabled !== undefined) {
+      updateFields.usdCheckoutEnabled = data.usdCheckoutEnabled;
+    }
 
     const updated = await paymentSettingsModel
       .findOneAndUpdate(
@@ -139,6 +143,7 @@ class PaymentService {
       settings: {
         usdExchangeRate: updated?.usdExchangeRate ?? 50,
         autoDetectCurrency: updated ? updated.autoDetectCurrency !== false : true,
+        usdCheckoutEnabled: updated ? updated.usdCheckoutEnabled === true : false,
       },
     });
   };
@@ -215,16 +220,22 @@ class PaymentService {
       throw new BadRequestException("Free packages do not require payment checkout");
     }
 
-    // Resolve checkout currency (Egypt -> EGP, outside Egypt -> USD, or explicit EGP/USD choice)
+    // Resolve checkout currency:
+    // - When usdCheckoutEnabled is true: Egypt -> EGP, outside Egypt / USD choice -> USD on Kashier
+    // - When usdCheckoutEnabled is false: display USD on site, but always charge EGP on Kashier
+    //   (prevents Kashier "invalid credentials" when USD terminal is not yet activated on MID)
     const paymentSettings = await getPaymentSettings();
     const visitor = detectVisitorCurrency(req);
-    const targetCurrency: SupportedCurrency = requestedCurrency || visitor.detectedCurrency;
+    const desiredCurrency: SupportedCurrency = requestedCurrency || visitor.detectedCurrency;
+    const targetCurrency: SupportedCurrency = paymentSettings.usdCheckoutEnabled
+      ? desiredCurrency
+      : "EGP";
     const charge = convertPackageAmount(
       finalPrice,
       subscriptionPackage.currency || "EGP",
       targetCurrency,
       paymentSettings.usdExchangeRate,
-      paymentSettings.autoDetectCurrency
+      paymentSettings.autoDetectCurrency || !paymentSettings.usdCheckoutEnabled
     );
 
     const amount = charge.amount.toFixed(2);
@@ -738,13 +749,16 @@ class PaymentService {
 
     const paymentSettings = await getPaymentSettings();
     const preferredCurrency: SupportedCurrency =
-      String(lastOrder.currency || "").toUpperCase() === "USD" ? "USD" : "EGP";
+      paymentSettings.usdCheckoutEnabled &&
+      String(lastOrder.currency || "").toUpperCase() === "USD"
+        ? "USD"
+        : "EGP";
     const charge = convertPackageAmount(
       baseRenewalPrice,
       subscriptionPackage.currency || "EGP",
       preferredCurrency,
       paymentSettings.usdExchangeRate,
-      paymentSettings.autoDetectCurrency
+      paymentSettings.autoDetectCurrency || !paymentSettings.usdCheckoutEnabled
     );
 
     const amount = charge.amount.toFixed(2);

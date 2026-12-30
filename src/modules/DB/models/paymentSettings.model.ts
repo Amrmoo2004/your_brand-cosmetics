@@ -4,6 +4,7 @@ export interface IPaymentSettings extends Document {
   key: string;
   usdExchangeRate: number;
   autoDetectCurrency: boolean;
+  usdCheckoutEnabled: boolean;
   updatedBy?: mongoose.Types.ObjectId;
 }
 
@@ -25,6 +26,10 @@ const paymentSettingsSchema = new Schema<IPaymentSettings>(
     autoDetectCurrency: {
       type: Boolean,
       default: true,
+    },
+    usdCheckoutEnabled: {
+      type: Boolean,
+      default: false,
     },
     updatedBy: {
       type: Schema.Types.ObjectId,

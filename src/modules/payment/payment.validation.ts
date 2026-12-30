@@ -14,10 +14,13 @@ export const updatePaymentSettingsSchema = z
       .max(10000, "Exchange rate is too high")
       .optional(),
     autoDetectCurrency: z.boolean().optional(),
+    usdCheckoutEnabled: z.boolean().optional(),
   })
   .refine(
     (data) =>
-      data.usdExchangeRate !== undefined || data.autoDetectCurrency !== undefined,
+      data.usdExchangeRate !== undefined ||
+      data.autoDetectCurrency !== undefined ||
+      data.usdCheckoutEnabled !== undefined,
     { message: "At least one setting field must be provided" }
   );
 

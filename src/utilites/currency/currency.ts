@@ -7,6 +7,7 @@ export type SupportedCurrency = "EGP" | "USD";
 export interface ResolvedPaymentSettings {
   usdExchangeRate: number;
   autoDetectCurrency: boolean;
+  usdCheckoutEnabled: boolean;
 }
 
 export const PAYMENT_SETTINGS_CACHE_KEY = "payment:settings";
@@ -31,6 +32,7 @@ export async function getPaymentSettings(): Promise<ResolvedPaymentSettings> {
         ? Number(doc.usdExchangeRate)
         : getDefaultExchangeRate(),
     autoDetectCurrency: doc ? doc.autoDetectCurrency !== false : true,
+    usdCheckoutEnabled: doc ? doc.usdCheckoutEnabled === true : false,
   };
 
   memoryCache.set(PAYMENT_SETTINGS_CACHE_KEY, settings, PAYMENT_SETTINGS_TTL_MS);
