@@ -534,7 +534,7 @@ class AuthService {
 
     const user = await userModel
       .findByIdAndUpdate(userId, { $set: update }, { returnDocument: "after", runValidators: true })
-      .select("-password -otp -otpExpiresAt -cardToken");
+      .select("-password -otp -otpExpiresAt -cardToken -refreshTokenHash");
 
     if (!user) {
       throw new BadRequestException("User not found");
@@ -573,6 +573,20 @@ class AuthService {
     user.password = await generatehash({ plaintext: newPassword });
     user.refreshTokenHash = undefined;
     await user.save();
+
+    const oldAccessToken = getAccessTokenFromCookie(req);
+    const oldRefreshToken = getRefreshTokenFromCookie(req);
+    const revokeOps: Promise<any>[] = [];
+    if (oldAccessToken) {
+      memoryCache.set(`auth:bl:${hashToken(oldAccessToken)}`, true, 16 * 60 * 1000);
+      revokeOps.push(tokenBlacklistModel.create({ token: oldAccessToken }).catch(() => {}));
+    }
+    if (oldRefreshToken) {
+      revokeOps.push(tokenBlacklistModel.create({ token: oldRefreshToken }).catch(() => {}));
+    }
+    if (revokeOps.length > 0) {
+      await Promise.all(revokeOps);
+    }
 
     memoryCache.delete(`auth:user:${String(userId)}`);
     await this.issueSession(res, user);
