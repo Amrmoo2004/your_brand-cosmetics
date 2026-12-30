@@ -11,7 +11,8 @@ interface SendEmailParams {
     text?: string;
     html?: string;
     subject?: string;
-    attachments?: SendMailOptions['attachments']; 
+    attachments?: SendMailOptions['attachments'];
+    headers?: SendMailOptions['headers'];
 }
 
 export async function sendemails({
@@ -22,7 +23,8 @@ export async function sendemails({
     text = "",
     html = "",
     subject = "yourbrand cosmetics",
-    attachments = []
+    attachments = [],
+    headers = undefined,
 }: SendEmailParams = {}): Promise<SentMessageInfo> { 
 
     const transporter = nodemailer.createTransport({
@@ -45,7 +47,8 @@ export async function sendemails({
             text, 
             html, 
             subject, 
-            attachments
+            attachments,
+            headers,
         });
 
         return info;

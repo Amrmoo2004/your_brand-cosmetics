@@ -238,6 +238,8 @@ export const bootstrap = async (): Promise<express.Application> => {
     app.use("/api/suppliers", supplierRouter);
     app.use("/api/global-rules", globalRuleRouter);
     app.post("/api/newsletter/subscribe", blogService.subscribeNewsletter);
+    app.get("/api/newsletter/unsubscribe", blogService.unsubscribeNewsletter);
+    app.post("/api/newsletter/unsubscribe", blogService.unsubscribeNewsletter);
     app.use("/api", analyticsRouter);
     app.post("/api/webhooks/kashier", paymentService.handleWebhook);
 

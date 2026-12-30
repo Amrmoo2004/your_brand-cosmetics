@@ -26,6 +26,7 @@ export interface NewBlogEmailParams {
     readTimeMinutes?: number;
     articleUrl: string;
     coverImageUrl?: string;
+    unsubscribeUrl?: string;
 }
 
 const escapeHtml = (value: string): string =>
@@ -225,6 +226,9 @@ export const newBlogEmailTemplate = (params: NewBlogEmailParams): string => {
     const safeAuthor = escapeHtml(params.authorName || "Your Brand Editorial Team");
     const readTime = Number(params.readTimeMinutes) > 0 ? `${params.readTimeMinutes} min read` : "";
     const safeUrl = escapeHtml(params.articleUrl);
+    const safeUnsubscribeUrl = params.unsubscribeUrl
+        ? escapeHtml(params.unsubscribeUrl)
+        : "";
     const hasHttpsCover =
         typeof params.coverImageUrl === "string" &&
         /^https:\/\//i.test(params.coverImageUrl.trim());
@@ -278,8 +282,13 @@ export const newBlogEmailTemplate = (params: NewBlogEmailParams): string => {
                             </td>
                         </tr>
                         <tr>
-                            <td style="background-color:#F8FCF9;padding:18px 28px;text-align:center;font-size:12px;color:#6B7280;border-top:1px solid #E5EFE8;">
+                            <td style="background-color:#F8FCF9;padding:18px 28px;text-align:center;font-size:12px;color:#6B7280;border-top:1px solid #E5EFE8;line-height:1.7;">
                                 You received this email because you have an account or newsletter subscription with Your Brand Cosmetics.<br/>
+                                ${
+                                    safeUnsubscribeUrl
+                                        ? `<a href="${safeUnsubscribeUrl}" style="color:#004A25;font-weight:600;text-decoration:underline;">Unsubscribe from article emails</a><br/>`
+                                        : ""
+                                }
                                 &copy; ${new Date().getFullYear()} Your Brand Cosmetics. All rights reserved.
                             </td>
                         </tr>

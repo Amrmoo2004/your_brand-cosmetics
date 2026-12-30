@@ -25,6 +25,8 @@ export interface IUser extends Document {
   freeTrialFormulasUsed: number;
   // Session Refresh Token (SHA-256 hash only — never raw token)
   refreshTokenHash?: string | undefined;
+  // Marketing / Blog Email Preference
+  emailNotificationsEnabled: boolean;
 }
 
 const userSchema = new Schema<IUser>(
@@ -121,6 +123,10 @@ const userSchema = new Schema<IUser>(
     refreshTokenHash: {
       type: String,
       select: false,
+    },
+    emailNotificationsEnabled: {
+      type: Boolean,
+      default: true,
     },
   },
   {

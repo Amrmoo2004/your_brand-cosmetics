@@ -9,6 +9,7 @@ import { getAccessTokenFromCookie } from "../../utilites/token/cookie.js";
 import { verifyAccessToken } from "../../utilites/token/token.js";
 import { memoryCache } from "../../utilites/cache/memoryCache.js";
 import { emailEmitter } from "../../utilites/events/email.event.js";
+import { verifyUnsubscribeToken } from "../../utilites/emails/unsubscribeToken.js";
 import * as validation from "./blog.validation.js";
 
 function slugify(text: string): string {
@@ -256,15 +257,69 @@ class BlogService {
   ): Promise<void> => {
     try {
       const { email } = validation.newsletterSubscribeSchema.parse(req.body);
-      await newsletterModel.findOneAndUpdate(
-        { email: email.toLowerCase() },
-        { email: email.toLowerCase() },
-        { upsert: true, new: true }
-      );
+      const normalized = email.trim().toLowerCase();
+      await Promise.all([
+        newsletterModel.findOneAndUpdate(
+          { email: normalized },
+          { email: normalized, unsubscribed: false },
+          { upsert: true, new: true }
+        ),
+        userModel.updateOne(
+          { email: normalized },
+          { $set: { emailNotificationsEnabled: true } }
+        ),
+      ]);
 
       res.status(200).json({
         message: "Subscribed to newsletter successfully",
       });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  unsubscribeNewsletter = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const email = String(req.query.email || req.body?.email || "")
+        .trim()
+        .toLowerCase();
+      const token = String(req.query.token || req.body?.token || "").trim();
+
+      if (!email || !token || !verifyUnsubscribeToken(email, token)) {
+        res.status(400).send(
+          `<!DOCTYPE html><html><body style="font-family:sans-serif;padding:40px;text-align:center;color:#991B1B;"><h2>Invalid or expired unsubscribe link</h2><p>Please use the unsubscribe link directly from your email.</p></body></html>`
+        );
+        return;
+      }
+
+      await Promise.all([
+        userModel.updateOne(
+          { email },
+          { $set: { emailNotificationsEnabled: false } }
+        ),
+        newsletterModel.findOneAndUpdate(
+          { email },
+          { $set: { email, unsubscribed: true } },
+          { upsert: true }
+        ),
+      ]);
+
+      const frontendBase = (
+        process.env.FRONTEND_URL || "https://yourbrandformulator.com"
+      ).replace(/\/$/, "");
+
+      if (req.method === "POST") {
+        res.status(200).json({ message: "Unsubscribed successfully" });
+        return;
+      }
+
+      res.status(200).send(
+        `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Unsubscribed — Your Brand Cosmetics</title></head><body style="margin:0;padding:48px 16px;background:#F4FBF6;font-family:'Segoe UI',Roboto,sans-serif;text-align:center;color:#1F2937;"><div style="max-width:480px;margin:0 auto;background:#fff;border:1px solid #DCEEE1;border-radius:16px;padding:36px 28px;"><h1 style="margin:0 0 12px;color:#004A25;font-family:Georgia,serif;">You've been unsubscribed</h1><p style="margin:0 0 24px;color:#4B5563;line-height:1.6;">You will no longer receive new article notification emails from Your Brand Cosmetics.</p><a href="${frontendBase}" style="display:inline-block;background:#004A25;color:#fff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">Return to Website</a></div></body></html>`
+      );
     } catch (error) {
       next(error);
     }
