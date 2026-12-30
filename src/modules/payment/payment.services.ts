@@ -3,12 +3,20 @@ import crypto from "crypto";
 import { subscriptionPackageModel } from "../DB/models/subscriptionPackage.model.js";
 import { orderModel } from "../DB/models/order.model.js";
 import { userModel } from "../DB/models/user.model.js";
+import { paymentSettingsModel } from "../DB/models/paymentSettings.model.js";
 import { BadRequestException } from "../../utilites/response/response.js";
 import { generateKashierHash, verifyKashierWebhook, verifyKashierRedirectSignature } from "../../utilites/kashier/kashier.js";
 import { encrypt } from "../../utilites/crypto/enc.js";
 import { decrypt } from "../../utilites/crypto/dec.js";
 import { emailEmitter } from "../../utilites/events/email.event.js";
 import { memoryCache } from "../../utilites/cache/memoryCache.js";
+import {
+  convertPackageAmount,
+  detectVisitorCurrency,
+  getPaymentSettings,
+  invalidatePaymentSettingsCache,
+  SupportedCurrency,
+} from "../../utilites/currency/currency.js";
 import * as validation from "./payment.validation.js";
 
 const SUCCESS_STATUSES = ["SUCCESS", "CAPTURED", "PAID", "COMPLETED", "APPROVED"];
@@ -78,6 +86,64 @@ class PaymentService {
   constructor() {}
 
   /**
+   * Public endpoint: returns detected visitor country/currency (via Cloudflare CF-IPCountry)
+   * and current exchange rate settings. Marked no-store so CDNs never mix countries across visitors.
+   */
+  getCurrencyContext = async (req: Request, res: Response, _next: NextFunction): Promise<void> => {
+    const [settings, visitor] = await Promise.all([
+      getPaymentSettings(),
+      Promise.resolve(detectVisitorCurrency(req)),
+    ]);
+
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    res.setHeader("Vary", "CF-IPCountry");
+
+    res.status(200).json({
+      message: "Currency context retrieved successfully",
+      countryCode: visitor.countryCode,
+      isEgypt: visitor.isEgypt,
+      detectedCurrency: settings.autoDetectCurrency ? visitor.detectedCurrency : "EGP",
+      usdExchangeRate: settings.usdExchangeRate,
+      autoDetectCurrency: settings.autoDetectCurrency,
+      supportedCurrencies: settings.autoDetectCurrency ? ["EGP", "USD"] : ["EGP"],
+    });
+  };
+
+  /**
+   * Admin endpoint: update USD exchange rate & multi-currency auto-detection toggle
+   */
+  updatePaymentSettings = async (req: Request, res: Response, _next: NextFunction): Promise<void> => {
+    const data = validation.updatePaymentSettingsSchema.parse(req.body);
+    const userId = (req as any).user._id;
+
+    const updateFields: Record<string, unknown> = { updatedBy: userId };
+    if (data.usdExchangeRate !== undefined) {
+      updateFields.usdExchangeRate = Number(data.usdExchangeRate.toFixed(4));
+    }
+    if (data.autoDetectCurrency !== undefined) {
+      updateFields.autoDetectCurrency = data.autoDetectCurrency;
+    }
+
+    const updated = await paymentSettingsModel
+      .findOneAndUpdate(
+        { key: "default" },
+        { $set: updateFields, $setOnInsert: { key: "default" } },
+        { upsert: true, returnDocument: "after", runValidators: true }
+      )
+      .lean();
+
+    invalidatePaymentSettingsCache();
+
+    res.status(200).json({
+      message: "Payment currency settings updated successfully",
+      settings: {
+        usdExchangeRate: updated?.usdExchangeRate ?? 50,
+        autoDetectCurrency: updated ? updated.autoDetectCurrency !== false : true,
+      },
+    });
+  };
+
+  /**
    * Step 1: Create checkout session
    * - Validates the package
    * - Generates a unique order ID
@@ -86,7 +152,8 @@ class PaymentService {
    * - Returns checkout URL for the frontend to redirect the user
    */
   createCheckout = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const { packageId, billingCycle } = validation.createCheckoutSchema.parse(req.body);
+    const { packageId, billingCycle, currency: requestedCurrency } =
+      validation.createCheckoutSchema.parse(req.body);
     const userId = (req as any).user._id;
 
     // 1. Validate package exists and is active
@@ -148,8 +215,20 @@ class PaymentService {
       throw new BadRequestException("Free packages do not require payment checkout");
     }
 
-    const amount = finalPrice.toFixed(2);
-    const currency = subscriptionPackage.currency || "EGP";
+    // Resolve checkout currency (Egypt -> EGP, outside Egypt -> USD, or explicit EGP/USD choice)
+    const paymentSettings = await getPaymentSettings();
+    const visitor = detectVisitorCurrency(req);
+    const targetCurrency: SupportedCurrency = requestedCurrency || visitor.detectedCurrency;
+    const charge = convertPackageAmount(
+      finalPrice,
+      subscriptionPackage.currency || "EGP",
+      targetCurrency,
+      paymentSettings.usdExchangeRate,
+      paymentSettings.autoDetectCurrency
+    );
+
+    const amount = charge.amount.toFixed(2);
+    const currency = charge.currency;
 
     // 5. Generate HMAC hash for Kashier
     const hash = generateKashierHash(
@@ -167,22 +246,26 @@ class PaymentService {
       userId,
       packageId,
       kashierOrderId,
-      amount: finalPrice,
+      amount: charge.amount,
       currency,
       billingCycle: allowMonthly ? effectiveCycle : "yearly",
       status: "pending",
     });
 
     // 7. Build Kashier checkout URL (always use payments.kashier.io; webhook URL is configured in Kashier dashboard)
+    // Mobile wallets (Vodafone Cash, etc.) only support EGP — restrict USD checkouts to card
     const baseUrl = "https://payments.kashier.io";
+    const allowedMethods = currency === "EGP" ? "card,wallet" : "card";
 
-    const checkoutUrl = `${baseUrl}/?merchantId=${merchantId}&orderId=${kashierOrderId}&amount=${amount}&currency=${currency}&hash=${hash}&merchantRedirect=${encodeURIComponent(redirectUrl)}&allowedMethods=card,wallet&mode=${mode}&display=en`;
+    const checkoutUrl = `${baseUrl}/?merchantId=${merchantId}&orderId=${kashierOrderId}&amount=${amount}&currency=${currency}&hash=${hash}&merchantRedirect=${encodeURIComponent(redirectUrl)}&allowedMethods=${allowedMethods}&mode=${mode}&display=en`;
 
     res.status(200).json({
       message: "Checkout session created successfully",
       checkoutUrl,
       orderId: order._id,
       kashierOrderId,
+      amount: charge.amount,
+      currency,
     });
   };
 
@@ -229,6 +312,7 @@ class PaymentService {
     const effStatus = signedQuery ? signedQuery.paymentStatus : paymentStatus;
     const effTransactionId = signedQuery ? signedQuery.transactionId : transactionId;
     const effAmount = signedQuery ? signedQuery.amount : undefined;
+    const effCurrency = signedQuery ? signedQuery.currency : undefined;
 
     if (!effOrderId) {
       throw new BadRequestException("merchantOrderId is required");
@@ -248,6 +332,16 @@ class PaymentService {
         `[Kashier verifyRedirect] Amount mismatch for ${order.kashierOrderId}: signed=${effAmount} order=${order.amount}`
       );
       throw new BadRequestException("Payment amount does not match the order");
+    }
+
+    if (
+      effCurrency &&
+      String(effCurrency).trim().toUpperCase() !== String(order.currency || "EGP").trim().toUpperCase()
+    ) {
+      console.error(
+        `[Kashier verifyRedirect] Currency mismatch for ${order.kashierOrderId}: signed=${effCurrency} order=${order.currency}`
+      );
+      throw new BadRequestException("Payment currency does not match the order");
     }
 
     const statusUpper = String(effStatus || "").toUpperCase();
@@ -436,8 +530,9 @@ class PaymentService {
         FAILURE_STATUSES.includes(paymentStatusUpper);
 
       if (isSuccess) {
-        // Safety: the paid amount must match what we asked for (when Kashier reports it)
+        // Safety: the paid amount & currency must match what we asked for (when Kashier reports them)
         const reportedAmount = webhookData.amount;
+        const reportedCurrency = webhookData.currency;
         if (
           reportedAmount !== undefined &&
           reportedAmount !== null &&
@@ -447,6 +542,17 @@ class PaymentService {
         ) {
           console.error(
             `[Kashier Webhook] Amount mismatch for ${merchantOrderId}: reported=${reportedAmount} order=${order.amount} — NOT activating`
+          );
+          res.status(200).json({ message: "Webhook received" });
+          return;
+        }
+        if (
+          reportedCurrency &&
+          String(reportedCurrency).trim().toUpperCase() !==
+            String(order.currency || "EGP").trim().toUpperCase()
+        ) {
+          console.error(
+            `[Kashier Webhook] Currency mismatch for ${merchantOrderId}: reported=${reportedCurrency} order=${order.currency} — NOT activating`
           );
           res.status(200).json({ message: "Webhook received" });
           return;
@@ -619,17 +725,39 @@ class PaymentService {
 
     // Generate new order ID for the renewal
     const kashierOrderId = `RNW-${crypto.randomUUID()}`;
-    const renewalPrice = computeEffectiveBasePrice(subscriptionPackage as any);
-    const amount = renewalPrice.toFixed(2);
-    const currency = subscriptionPackage.currency || "EGP";
+    const allowMonthly = (subscriptionPackage as any).allowMonthly !== false;
+    const discount = (subscriptionPackage as any).annualDiscountPercent ?? 20;
+    const effectiveBasePrice = computeEffectiveBasePrice(subscriptionPackage as any);
+    const renewalCycle =
+      !allowMonthly || lastOrder.billingCycle === "yearly" ? "yearly" : "monthly";
+    const baseRenewalPrice = !allowMonthly
+      ? effectiveBasePrice
+      : renewalCycle === "yearly"
+      ? Number((effectiveBasePrice * 12 * (1 - discount / 100)).toFixed(2))
+      : effectiveBasePrice;
+
+    const paymentSettings = await getPaymentSettings();
+    const preferredCurrency: SupportedCurrency =
+      String(lastOrder.currency || "").toUpperCase() === "USD" ? "USD" : "EGP";
+    const charge = convertPackageAmount(
+      baseRenewalPrice,
+      subscriptionPackage.currency || "EGP",
+      preferredCurrency,
+      paymentSettings.usdExchangeRate,
+      paymentSettings.autoDetectCurrency
+    );
+
+    const amount = charge.amount.toFixed(2);
+    const currency = charge.currency;
 
     // Create a pending renewal order (store encrypted cardToken, never plaintext)
     const order = await orderModel.create({
       userId,
       packageId: lastOrder.packageId,
       kashierOrderId,
-      amount: renewalPrice,
+      amount: charge.amount,
       currency,
+      billingCycle: renewalCycle,
       status: "pending",
       paymentMethod: "card_token",
       cardToken: user.cardToken,
@@ -650,10 +778,12 @@ class PaymentService {
       checkoutUrl: chargeUrl,
       orderId: order._id,
       kashierOrderId,
+      amount: charge.amount,
+      currency,
       package: {
         name: subscriptionPackage.name,
-        price: subscriptionPackage.price,
-        currency: subscriptionPackage.currency,
+        price: charge.amount,
+        currency,
         durationDays: subscriptionPackage.durationDays,
       },
     });

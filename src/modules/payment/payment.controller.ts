@@ -2,9 +2,21 @@ import { Router } from "express";
 import { paymentService } from "./payment.services.js";
 import { validation } from "../../middlewares/validaition.js";
 import * as validations from "./payment.validation.js";
-import { protect } from "../../middlewares/auth.middleware.js";
+import { protect, restrictTo } from "../../middlewares/auth.middleware.js";
 
 const router = Router();
+
+// ── Public Currency Context (auto-detects visitor country via Cloudflare CF-IPCountry) ──
+router.get("/currency-context", paymentService.getCurrencyContext);
+
+// ── Admin Payment Settings (USD exchange rate & multi-currency toggle) ───
+router.patch(
+  "/settings",
+  protect,
+  restrictTo("admin"),
+  validation({ body: validations.updatePaymentSettingsSchema }),
+  paymentService.updatePaymentSettings
+);
 
 // ── Protected Routes (require authentication) ─────────────────────────────
 
