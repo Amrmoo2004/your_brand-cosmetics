@@ -149,6 +149,21 @@ export const bootstrap = async (): Promise<express.Application> => {
     app.use("/api/suppliers/apply", publicSubmissionLimiter);
     app.use("/api/newsletter/subscribe", publicSubmissionLimiter);
 
+    const paymentActionLimiter = rateLimit({
+        windowMs: 15 * 60 * 1000,
+        max: 30,
+        keyGenerator: getClientIpKey,
+        store: new MongoRateLimitStore("payment"),
+        passOnStoreError: true,
+        standardHeaders: true,
+        legacyHeaders: false,
+        skip: (req) => req.method === "OPTIONS",
+        message: { success: false, message: "Too many payment attempts. Please wait a few minutes and try again." },
+    });
+    app.use("/api/payments/checkout", paymentActionLimiter);
+    app.use("/api/payments/verify-redirect", paymentActionLimiter);
+    app.use("/api/payments/renew", paymentActionLimiter);
+
     // ── Body Parsers (Scoped Limits) & NoSQL / Prototype Pollution Sanitizer ─────
     const adminUploadJsonParser = express.json({ limit: "6mb" });
     app.use("/api/blogs", adminUploadJsonParser);

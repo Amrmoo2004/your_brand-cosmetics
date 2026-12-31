@@ -5,6 +5,8 @@ export interface IPaymentSettings extends Document {
   usdExchangeRate: number;
   autoDetectCurrency: boolean;
   usdCheckoutEnabled: boolean;
+  bundleDiscountEnabled: boolean;
+  bundleDiscountPercent: number;
   updatedBy?: mongoose.Types.ObjectId;
 }
 
@@ -30,6 +32,17 @@ const paymentSettingsSchema = new Schema<IPaymentSettings>(
     usdCheckoutEnabled: {
       type: Boolean,
       default: false,
+    },
+    // "Buy 2+ packages together" offer: percentage taken off the combined total
+    bundleDiscountEnabled: {
+      type: Boolean,
+      default: false,
+    },
+    bundleDiscountPercent: {
+      type: Number,
+      min: 0,
+      max: 99,
+      default: 0,
     },
     updatedBy: {
       type: Schema.Types.ObjectId,

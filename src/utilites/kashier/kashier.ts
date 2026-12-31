@@ -126,7 +126,14 @@ export function verifyKashierWebhook(payload: any, signature: string): boolean {
     if (!signature) return false;
 
     const data = payload?.data;
-    if (!data || !Array.isArray(data.signatureKeys)) return false;
+    if (
+      !data ||
+      !Array.isArray(data.signatureKeys) ||
+      data.signatureKeys.length === 0 ||
+      !data.signatureKeys.includes("merchantOrderId")
+    ) {
+      return false;
+    }
 
     const orderings: string[][] = [
       data.signatureKeys as string[],

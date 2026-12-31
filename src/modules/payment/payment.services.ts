@@ -11,10 +11,14 @@ import { decrypt } from "../../utilites/crypto/dec.js";
 import { emailEmitter } from "../../utilites/events/email.event.js";
 import { memoryCache } from "../../utilites/cache/memoryCache.js";
 import {
+  BUNDLE_MAX_PACKAGES,
+  BUNDLE_MIN_PACKAGES,
   convertPackageAmount,
   detectVisitorCurrency,
+  getActiveBundleDiscount,
   getPaymentSettings,
   invalidatePaymentSettingsCache,
+  ResolvedPaymentSettings,
   SupportedCurrency,
 } from "../../utilites/currency/currency.js";
 import * as validation from "./payment.validation.js";
@@ -82,6 +86,126 @@ function computeAccessDays(
   return pkgDays;
 }
 
+type BillingCycle = "monthly" | "yearly";
+
+/** Price of one package for the requested cycle (offer + annual discount), in its native currency. */
+function computePackageCharge(
+  pkg: any,
+  billingCycle: string | null | undefined
+): { effectiveCycle: BillingCycle; finalPrice: number } {
+  const allowMonthly = pkg?.allowMonthly !== false;
+  const allowYearly = pkg?.allowYearly !== false;
+  const effectiveCycle: BillingCycle = !allowMonthly
+    ? "yearly"
+    : !allowYearly
+    ? "monthly"
+    : billingCycle === "yearly"
+    ? "yearly"
+    : "monthly";
+  const discount = pkg?.annualDiscountPercent ?? 20;
+  const effectiveBasePrice = computeEffectiveBasePrice(pkg);
+  const finalPrice =
+    allowMonthly && effectiveCycle === "yearly"
+      ? Number((effectiveBasePrice * 12 * (1 - discount / 100)).toFixed(2))
+      : effectiveBasePrice;
+  return { effectiveCycle, finalPrice };
+}
+
+/**
+ * Server-side quote for one or more packages paid in a single Kashier order.
+ * The bundle discount is applied on the combined total when 2+ packages are bought together.
+ * Never trust prices sent by the browser — this is the only source of the charged amount.
+ */
+export function quoteOrder(
+  packages: any[],
+  billingCycle: string | null | undefined,
+  targetCurrency: SupportedCurrency,
+  settings: ResolvedPaymentSettings,
+  bundleDiscountPercent: number
+): {
+  amount: number;
+  subtotal: number;
+  currency: string;
+  billingCycle: BillingCycle;
+  discountPercent: number;
+} {
+  const isBundle = packages.length >= BUNDLE_MIN_PACKAGES;
+  const items = packages.map((pkg) => {
+    const { effectiveCycle, finalPrice } = computePackageCharge(pkg, billingCycle);
+    if (finalPrice <= 0) {
+      throw new BadRequestException(
+        isBundle
+          ? `"${pkg?.name || "Package"}" is free and cannot be part of a paid bundle`
+          : "Free packages do not require payment checkout"
+      );
+    }
+    const charge = convertPackageAmount(
+      finalPrice,
+      pkg?.currency || "EGP",
+      targetCurrency,
+      settings.usdExchangeRate,
+      settings.autoDetectCurrency || !settings.usdCheckoutEnabled
+    );
+    return { effectiveCycle, charge };
+  });
+
+  const currencies = new Set(items.map((i) => i.charge.currency));
+  if (currencies.size > 1) {
+    throw new BadRequestException("Bundled packages must be priced in the same currency");
+  }
+  // Users have a single subscription end date, so every package in one order must share a cycle
+  const cycles = new Set(items.map((i) => i.effectiveCycle));
+  if (cycles.size > 1) {
+    throw new BadRequestException("Bundled packages must share the same billing cycle");
+  }
+
+  const subtotal = Number(items.reduce((sum, i) => sum + i.charge.amount, 0).toFixed(2));
+  const discountPercent = isBundle ? Math.max(0, Math.min(99, bundleDiscountPercent)) : 0;
+  const amount = Number((subtotal * (1 - discountPercent / 100)).toFixed(2));
+  if (amount <= 0) {
+    throw new BadRequestException("Order total must be greater than zero");
+  }
+
+  return {
+    amount,
+    subtotal,
+    currency: items[0]!.charge.currency,
+    billingCycle: items[0]!.effectiveCycle,
+    discountPercent,
+  };
+}
+
+/** All package IDs granted by an order (bundle orders store `packageIds`). */
+function getOrderPackageIds(order: { packageId?: any; packageIds?: any[] | null }): any[] {
+  return Array.isArray(order.packageIds) && order.packageIds.length > 0
+    ? order.packageIds
+    : order.packageId
+    ? [order.packageId]
+    : [];
+}
+
+async function loadOrderPackages(order: { packageId?: any; packageIds?: any[] | null }) {
+  const ids = getOrderPackageIds(order);
+  const packages = ids.length
+    ? await subscriptionPackageModel.find({ _id: { $in: ids } }).lean()
+    : [];
+  const names = packages.map((p: any) => p?.name).filter(Boolean);
+  return {
+    ids,
+    packages,
+    packageName: names.length ? names.join(" + ") : undefined,
+  };
+}
+
+function computeOrderAccessDays(
+  order: { billingCycle?: string | null },
+  packages: any[],
+  fallback: number
+): number {
+  if (!packages.length) return computeAccessDays(order, null, fallback);
+  return Math.max(...packages.map((pkg) => computeAccessDays(order, pkg, fallback)));
+}
+
 class PaymentService {
   constructor() {}
 
@@ -106,6 +230,8 @@ class PaymentService {
       usdExchangeRate: settings.usdExchangeRate,
       autoDetectCurrency: settings.autoDetectCurrency,
       usdCheckoutEnabled: settings.usdCheckoutEnabled,
+      bundleDiscountEnabled: settings.bundleDiscountEnabled,
+      bundleDiscountPercent: settings.bundleDiscountPercent,
       supportedCurrencies: settings.autoDetectCurrency ? ["EGP", "USD"] : ["EGP"],
     });
   };
@@ -127,6 +253,12 @@ class PaymentService {
     if (data.usdCheckoutEnabled !== undefined) {
       updateFields.usdCheckoutEnabled = data.usdCheckoutEnabled;
     }
+    if (data.bundleDiscountEnabled !== undefined) {
+      updateFields.bundleDiscountEnabled = data.bundleDiscountEnabled;
+    }
+    if (data.bundleDiscountPercent !== undefined) {
+      updateFields.bundleDiscountPercent = Number(data.bundleDiscountPercent.toFixed(2));
+    }
 
     const updated = await paymentSettingsModel
       .findOneAndUpdate(
@@ -144,6 +276,8 @@ class PaymentService {
         usdExchangeRate: updated?.usdExchangeRate ?? 50,
         autoDetectCurrency: updated ? updated.autoDetectCurrency !== false : true,
         usdCheckoutEnabled: updated ? updated.usdCheckoutEnabled === true : false,
+        bundleDiscountEnabled: updated ? (updated as any).bundleDiscountEnabled === true : false,
+        bundleDiscountPercent: Number((updated as any)?.bundleDiscountPercent) || 0,
       },
     });
   };
@@ -157,20 +291,48 @@ class PaymentService {
    * - Returns checkout URL for the frontend to redirect the user
    */
   createCheckout = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const { packageId, billingCycle, currency: requestedCurrency } =
-      validation.createCheckoutSchema.parse(req.body);
+    const {
+      packageId,
+      packageIds: rawPackageIds,
+      billingCycle,
+      currency: requestedCurrency,
+    } = validation.createCheckoutSchema.parse(req.body);
     const userId = (req as any).user._id;
 
-    // 1. Validate package exists and is active
-    const subscriptionPackage = await subscriptionPackageModel.findById(packageId).lean();
-    if (!subscriptionPackage) {
-      throw new BadRequestException("Subscription package not found");
-    }
-    if (!subscriptionPackage.activeStatus) {
-      throw new BadRequestException("This subscription package is currently unavailable");
+    const requestedIds = [
+      ...new Set((rawPackageIds?.length ? rawPackageIds : [packageId]).filter(Boolean) as string[]),
+    ];
+    const isBundle = requestedIds.length >= BUNDLE_MIN_PACKAGES;
+    if (requestedIds.length > BUNDLE_MAX_PACKAGES) {
+      throw new BadRequestException(`You can bundle up to ${BUNDLE_MAX_PACKAGES} packages`);
     }
 
-    // 2. Check if user already has an ACTIVE (non-expired) purchase of this package
+    const paymentSettings = await getPaymentSettings();
+    const bundleDiscountPercent = getActiveBundleDiscount(paymentSettings);
+    if (isBundle && bundleDiscountPercent <= 0) {
+      throw new BadRequestException("The bundle offer is not available right now");
+    }
+
+    // 1. Validate packages exist and are active (keep the requested order)
+    const foundPackages = await subscriptionPackageModel
+      .find({ _id: { $in: requestedIds } })
+      .lean();
+    const packagesById = new Map(foundPackages.map((p: any) => [String(p._id), p]));
+    const selectedPackages = requestedIds.map((id) => packagesById.get(id));
+    if (selectedPackages.some((p) => !p)) {
+      throw new BadRequestException("Subscription package not found");
+    }
+    const inactive = selectedPackages.find((p: any) => !p.activeStatus);
+    if (inactive) {
+      throw new BadRequestException(
+        isBundle
+          ? `"${(inactive as any).name}" is currently unavailable`
+          : "This subscription package is currently unavailable"
+      );
+    }
+    const subscriptionPackage = selectedPackages[0] as any;
+
+    // 2. Check if user already has an ACTIVE (non-expired) purchase of any of these packages
     const user = await userModel.findById(userId);
     if (!user) {
       throw new BadRequestException("User not found");
@@ -181,11 +343,16 @@ class PaymentService {
       Boolean(user.subscriptionEndDate && new Date() > new Date(user.subscriptionEndDate));
     const hasActivePaid = user.planStatus === "active" && !isExpired;
 
-    const alreadyPurchased =
-      hasActivePaid &&
-      user.purchasedPackages.some((pkg) => pkg.toString() === packageId);
-    if (alreadyPurchased) {
-      throw new BadRequestException("You have already purchased this package");
+    if (hasActivePaid) {
+      const owned = new Set(user.purchasedPackages.map((pkg) => pkg.toString()));
+      const alreadyOwned = selectedPackages.find((p: any) => owned.has(String(p._id)));
+      if (alreadyOwned) {
+        throw new BadRequestException(
+          isBundle
+            ? `You have already purchased "${(alreadyOwned as any).name}"`
+            : "You have already purchased this package"
+        );
+      }
     }
 
     // 3. Generate unique merchant order ID
@@ -201,45 +368,28 @@ class PaymentService {
       throw new BadRequestException("Payment gateway is not configured properly");
     }
 
-    const allowMonthly = (subscriptionPackage as any).allowMonthly !== false;
-    const allowYearly = (subscriptionPackage as any).allowYearly !== false;
-    const effectiveCycle = !allowMonthly
-      ? "yearly"
-      : !allowYearly
-      ? "monthly"
-      : billingCycle;
-    const discount = (subscriptionPackage as any).annualDiscountPercent ?? 20;
-    const effectiveBasePrice = computeEffectiveBasePrice(subscriptionPackage as any);
-    const finalPrice = !allowMonthly
-      ? effectiveBasePrice
-      : effectiveCycle === "yearly"
-      ? Number((effectiveBasePrice * 12 * (1 - discount / 100)).toFixed(2))
-      : effectiveBasePrice;
-
-    if (finalPrice <= 0) {
-      throw new BadRequestException("Free packages do not require payment checkout");
-    }
-
     // Resolve checkout currency:
     // - When usdCheckoutEnabled is true: Egypt -> EGP, outside Egypt / USD choice -> USD on Kashier
     // - When usdCheckoutEnabled is false: display USD on site, but always charge EGP on Kashier
     //   (prevents Kashier "invalid credentials" when USD terminal is not yet activated on MID)
-    const paymentSettings = await getPaymentSettings();
     const visitor = detectVisitorCurrency(req);
-    const desiredCurrency: SupportedCurrency = requestedCurrency || visitor.detectedCurrency;
-    const targetCurrency: SupportedCurrency = paymentSettings.usdCheckoutEnabled
-      ? desiredCurrency
+    const desiredCurrency: SupportedCurrency = paymentSettings.autoDetectCurrency
+      ? requestedCurrency || visitor.detectedCurrency
       : "EGP";
-    const charge = convertPackageAmount(
-      finalPrice,
-      subscriptionPackage.currency || "EGP",
+    const targetCurrency: SupportedCurrency =
+      paymentSettings.autoDetectCurrency && paymentSettings.usdCheckoutEnabled
+        ? desiredCurrency
+        : "EGP";
+    const quote = quoteOrder(
+      selectedPackages,
+      billingCycle,
       targetCurrency,
-      paymentSettings.usdExchangeRate,
-      paymentSettings.autoDetectCurrency || !paymentSettings.usdCheckoutEnabled
+      paymentSettings,
+      bundleDiscountPercent
     );
 
-    const amount = charge.amount.toFixed(2);
-    const currency = charge.currency;
+    const amount = quote.amount.toFixed(2);
+    const currency = quote.currency;
 
     // 5. Generate HMAC hash for Kashier
     const hash = generateKashierHash(
@@ -255,11 +405,18 @@ class PaymentService {
     // 6. Save order in DB as pending
     const order = await orderModel.create({
       userId,
-      packageId,
+      packageId: subscriptionPackage._id,
+      ...(isBundle
+        ? {
+            packageIds: selectedPackages.map((p: any) => p._id),
+            subtotalAmount: quote.subtotal,
+            bundleDiscountPercent: quote.discountPercent,
+          }
+        : {}),
       kashierOrderId,
-      amount: charge.amount,
+      amount: quote.amount,
       currency,
-      billingCycle: allowMonthly ? effectiveCycle : "yearly",
+      billingCycle: quote.billingCycle,
       status: "pending",
     });
 
@@ -275,8 +432,11 @@ class PaymentService {
       checkoutUrl,
       orderId: order._id,
       kashierOrderId,
-      amount: charge.amount,
+      amount: quote.amount,
       currency,
+      ...(isBundle
+        ? { subtotal: quote.subtotal, bundleDiscountPercent: quote.discountPercent }
+        : {}),
     });
   };
 
@@ -334,15 +494,14 @@ class PaymentService {
       throw new BadRequestException("Order not found for this user");
     }
 
-    if (
-      effAmount !== undefined &&
-      effAmount !== null &&
-      Math.abs(Number(effAmount) - Number(order.amount)) > 0.01
-    ) {
-      console.error(
-        `[Kashier verifyRedirect] Amount mismatch for ${order.kashierOrderId}: signed=${effAmount} order=${order.amount}`
-      );
-      throw new BadRequestException("Payment amount does not match the order");
+    if (effAmount !== undefined && effAmount !== null && effAmount !== "") {
+      const parsedAmount = Number(effAmount);
+      if (!Number.isFinite(parsedAmount) || Math.abs(parsedAmount - Number(order.amount)) > 0.01) {
+        console.error(
+          `[Kashier verifyRedirect] Amount mismatch for ${order.kashierOrderId}: signed=${effAmount} order=${order.amount}`
+        );
+        throw new BadRequestException("Payment amount does not match the order");
+      }
     }
 
     if (
@@ -366,13 +525,12 @@ class PaymentService {
       return;
     }
 
-    const subscriptionPackage = await subscriptionPackageModel
-      .findById(order.packageId)
-      .lean();
+    const orderPackages = await loadOrderPackages(order);
 
     const paidAt = new Date();
+    // Only pending orders may transition to paid (prevents replaying a refunded/failed order)
     const claimedOrder = await orderModel.findOneAndUpdate(
-      { _id: order._id, status: { $ne: "paid" } },
+      { _id: order._id, status: "pending" },
       {
         $set: {
           status: "paid",
@@ -384,6 +542,13 @@ class PaymentService {
     );
 
     if (!claimedOrder) {
+      if (order.status !== "paid") {
+        res.status(200).json({
+          message: "Order cannot be activated in its current state",
+          status: order.status,
+        });
+        return;
+      }
       // Already activated (by webhook or an earlier redirect) — don't extend/reset the end date again
       const existingUser = await userModel
         .findById(userId)
@@ -393,19 +558,33 @@ class PaymentService {
         message: "Subscription already active",
         planStatus: existingUser?.planStatus || "active",
         subscriptionEndDate: existingUser?.subscriptionEndDate,
-        packageName: subscriptionPackage?.name,
+        packageName: orderPackages.packageName,
       });
       return;
     }
 
-    const durationDays = computeAccessDays(claimedOrder, subscriptionPackage, 30);
-    const subscriptionEndDate = new Date();
-    subscriptionEndDate.setDate(subscriptionEndDate.getDate() + durationDays);
+    const durationDays = computeOrderAccessDays(claimedOrder, orderPackages.packages, 30);
+    const candidateEndDate = new Date();
+    candidateEndDate.setDate(candidateEndDate.getDate() + durationDays);
+
+    // Never shorten an existing active subscription (e.g. yearly user adding a monthly bundle)
+    const currentUser = await userModel
+      .findById(userId)
+      .select("planStatus subscriptionEndDate")
+      .lean();
+    const existingEnd =
+      currentUser?.planStatus === "active" && currentUser?.subscriptionEndDate
+        ? new Date(currentUser.subscriptionEndDate)
+        : null;
+    const subscriptionEndDate =
+      existingEnd && existingEnd.getTime() > candidateEndDate.getTime()
+        ? existingEnd
+        : candidateEndDate;
 
     const updatedUser = await userModel.findByIdAndUpdate(
       userId,
       {
-        $addToSet: { purchasedPackages: order.packageId },
+        $addToSet: { purchasedPackages: { $each: orderPackages.ids } },
         $set: {
           planStatus: "active",
           subscriptionEndDate,
@@ -425,7 +604,7 @@ class PaymentService {
         customerEmail: updatedUser.email,
         orderId: claimedOrder.kashierOrderId,
         transactionId: claimedOrder.transactionId,
-        packageName: subscriptionPackage?.name || "Subscription Plan",
+        packageName: orderPackages.packageName || "Subscription Plan",
         amount: claimedOrder.amount,
         currency: claimedOrder.currency || "EGP",
         paymentMethod: claimedOrder.paymentMethod || "Card",
@@ -438,7 +617,7 @@ class PaymentService {
       message: "Subscription activated successfully",
       planStatus: "active",
       subscriptionEndDate,
-      packageName: subscriptionPackage?.name,
+      packageName: orderPackages.packageName,
     });
   };
 
@@ -544,18 +723,18 @@ class PaymentService {
         // Safety: the paid amount & currency must match what we asked for (when Kashier reports them)
         const reportedAmount = webhookData.amount;
         const reportedCurrency = webhookData.currency;
-        if (
-          reportedAmount !== undefined &&
-          reportedAmount !== null &&
-          reportedAmount !== "" &&
-          Number.isFinite(Number(reportedAmount)) &&
-          Math.abs(Number(reportedAmount) - Number(order.amount)) > 0.01
-        ) {
-          console.error(
-            `[Kashier Webhook] Amount mismatch for ${merchantOrderId}: reported=${reportedAmount} order=${order.amount} — NOT activating`
-          );
-          res.status(200).json({ message: "Webhook received" });
-          return;
+        if (reportedAmount !== undefined && reportedAmount !== null && reportedAmount !== "") {
+          const parsedReportedAmount = Number(reportedAmount);
+          if (
+            !Number.isFinite(parsedReportedAmount) ||
+            Math.abs(parsedReportedAmount - Number(order.amount)) > 0.01
+          ) {
+            console.error(
+              `[Kashier Webhook] Amount mismatch for ${merchantOrderId}: reported=${reportedAmount} order=${order.amount} — NOT activating`
+            );
+            res.status(200).json({ message: "Webhook received" });
+            return;
+          }
         }
         if (
           reportedCurrency &&
@@ -569,11 +748,11 @@ class PaymentService {
           return;
         }
 
-        // Atomically claim the order to prevent double-activation race with verifyRedirect
+        // Atomically claim ONLY pending orders (prevents double-activation race and refund replay)
         const paidAt = new Date();
         const encryptedCardToken = cardToken ? encrypt(cardToken) : undefined;
         const claimedOrder = await orderModel.findOneAndUpdate(
-          { _id: order._id, status: { $ne: "paid" } },
+          { _id: order._id, status: "pending" },
           {
             $set: {
               status: "paid",
@@ -587,25 +766,35 @@ class PaymentService {
         );
 
         if (!claimedOrder) {
-          console.log(`[Kashier Webhook] Order ${merchantOrderId} already paid — skipping`);
+          console.log(`[Kashier Webhook] Order ${merchantOrderId} not pending (${order.status}) — skipping`);
           res.status(200).json({ message: "Already processed" });
           return;
         }
 
-        // 6. Fetch the package to get durationDays
-        const subscriptionPackage = await subscriptionPackageModel
-          .findById(claimedOrder.packageId)
+        // 6. Fetch the order's package(s) to get durationDays
+        const orderPackages = await loadOrderPackages(claimedOrder);
+
+        const durationDays = computeOrderAccessDays(claimedOrder, orderPackages.packages, 365);
+
+        // 7. Calculate subscription end date (never shorten an existing active subscription)
+        const candidateEndDate = new Date();
+        candidateEndDate.setDate(candidateEndDate.getDate() + durationDays);
+        const currentUser = await userModel
+          .findById(claimedOrder.userId)
+          .select("planStatus subscriptionEndDate")
           .lean();
-
-        const durationDays = computeAccessDays(claimedOrder, subscriptionPackage, 365);
-
-        // 7. Calculate subscription end date
-        const subscriptionEndDate = new Date();
-        subscriptionEndDate.setDate(subscriptionEndDate.getDate() + durationDays);
+        const existingEnd =
+          currentUser?.planStatus === "active" && currentUser?.subscriptionEndDate
+            ? new Date(currentUser.subscriptionEndDate)
+            : null;
+        const subscriptionEndDate =
+          existingEnd && existingEnd.getTime() > candidateEndDate.getTime()
+            ? existingEnd
+            : candidateEndDate;
 
         // 8. Build the user update object
         const userUpdate: Record<string, unknown> = {
-          $addToSet: { purchasedPackages: claimedOrder.packageId },
+          $addToSet: { purchasedPackages: { $each: orderPackages.ids } },
           $set: {
             planStatus: "active",
             subscriptionEndDate,
@@ -641,7 +830,7 @@ class PaymentService {
             customerEmail: updatedUser.email,
             orderId: claimedOrder.kashierOrderId,
             transactionId: claimedOrder.transactionId,
-            packageName: subscriptionPackage?.name || "Subscription Plan",
+            packageName: orderPackages.packageName || "Subscription Plan",
             amount: claimedOrder.amount,
             currency: claimedOrder.currency || "EGP",
             paymentMethod: claimedOrder.paymentMethod || cardBrand || "Card",
@@ -652,14 +841,20 @@ class PaymentService {
         }
 
         console.log(
-          `[Kashier Webhook] ✅ Payment SUCCESS — Order: ${merchantOrderId}, User: ${order.userId}, Package: ${order.packageId}, Expires: ${subscriptionEndDate.toISOString()}`
+          `[Kashier Webhook] ✅ Payment SUCCESS — Order: ${merchantOrderId}, User: ${order.userId}, Packages: ${orderPackages.ids.map(String).join(",")}, Expires: ${subscriptionEndDate.toISOString()}`
         );
       } else if (isFailure) {
-        // Payment explicitly failed
-        order.status = "failed";
-        order.transactionId = transactionId || undefined;
-        order.paymentMethod = paymentMethod || undefined;
-        await order.save();
+        // Payment explicitly failed — only transition pending orders (never overwrite paid/refunded)
+        await orderModel.findOneAndUpdate(
+          { _id: order._id, status: "pending" },
+          {
+            $set: {
+              status: "failed",
+              ...(transactionId ? { transactionId } : {}),
+              ...(paymentMethod || method ? { paymentMethod: paymentMethod || method } : {}),
+            },
+          }
+        );
 
         console.log(
           `[Kashier Webhook] ❌ Payment FAILED — Order: ${merchantOrderId}, Status: ${resolvedOrderStatus || resolvedPaymentStatus}`
@@ -710,17 +905,19 @@ class PaymentService {
       throw new BadRequestException("No previous subscription found to renew");
     }
 
-    const subscriptionPackage = await subscriptionPackageModel
-      .findById(lastOrder.packageId)
-      .lean();
+    const { packages: renewalPackages } = await loadOrderPackages(lastOrder);
+    const renewalIds = getOrderPackageIds(lastOrder).map(String);
 
-    if (!subscriptionPackage) {
+    if (!renewalPackages.length || renewalPackages.length !== renewalIds.length) {
       throw new BadRequestException("Original subscription package no longer exists");
     }
 
-    if (!subscriptionPackage.activeStatus) {
+    const unavailable = renewalPackages.find((p: any) => !p.activeStatus);
+    if (unavailable) {
       throw new BadRequestException("This subscription package is currently unavailable");
     }
+    const subscriptionPackage = renewalPackages[0] as any;
+    const isBundleRenewal = renewalPackages.length >= BUNDLE_MIN_PACKAGES;
 
     // Get Kashier credentials
     const merchantId = process.env.KASHIER_MERCHANT_ID;
@@ -736,16 +933,6 @@ class PaymentService {
 
     // Generate new order ID for the renewal
     const kashierOrderId = `RNW-${crypto.randomUUID()}`;
-    const allowMonthly = (subscriptionPackage as any).allowMonthly !== false;
-    const discount = (subscriptionPackage as any).annualDiscountPercent ?? 20;
-    const effectiveBasePrice = computeEffectiveBasePrice(subscriptionPackage as any);
-    const renewalCycle =
-      !allowMonthly || lastOrder.billingCycle === "yearly" ? "yearly" : "monthly";
-    const baseRenewalPrice = !allowMonthly
-      ? effectiveBasePrice
-      : renewalCycle === "yearly"
-      ? Number((effectiveBasePrice * 12 * (1 - discount / 100)).toFixed(2))
-      : effectiveBasePrice;
 
     const paymentSettings = await getPaymentSettings();
     const preferredCurrency: SupportedCurrency =
@@ -753,25 +940,33 @@ class PaymentService {
       String(lastOrder.currency || "").toUpperCase() === "USD"
         ? "USD"
         : "EGP";
-    const charge = convertPackageAmount(
-      baseRenewalPrice,
-      subscriptionPackage.currency || "EGP",
+    // Bundle renewals keep the bundle discount only while the offer is still active
+    const quote = quoteOrder(
+      renewalPackages,
+      lastOrder.billingCycle || "monthly",
       preferredCurrency,
-      paymentSettings.usdExchangeRate,
-      paymentSettings.autoDetectCurrency || !paymentSettings.usdCheckoutEnabled
+      paymentSettings,
+      isBundleRenewal ? getActiveBundleDiscount(paymentSettings) : 0
     );
 
-    const amount = charge.amount.toFixed(2);
-    const currency = charge.currency;
+    const amount = quote.amount.toFixed(2);
+    const currency = quote.currency;
 
     // Create a pending renewal order (store encrypted cardToken, never plaintext)
     const order = await orderModel.create({
       userId,
-      packageId: lastOrder.packageId,
+      packageId: subscriptionPackage._id,
+      ...(isBundleRenewal
+        ? {
+            packageIds: renewalPackages.map((p: any) => p._id),
+            subtotalAmount: quote.subtotal,
+            bundleDiscountPercent: quote.discountPercent,
+          }
+        : {}),
       kashierOrderId,
-      amount: charge.amount,
+      amount: quote.amount,
       currency,
-      billingCycle: renewalCycle,
+      billingCycle: quote.billingCycle,
       status: "pending",
       paymentMethod: "card_token",
       cardToken: user.cardToken,
@@ -792,11 +987,11 @@ class PaymentService {
       checkoutUrl: chargeUrl,
       orderId: order._id,
       kashierOrderId,
-      amount: charge.amount,
+      amount: quote.amount,
       currency,
       package: {
-        name: subscriptionPackage.name,
-        price: charge.amount,
+        name: renewalPackages.map((p: any) => p.name).join(" + "),
+        price: quote.amount,
         currency,
         durationDays: subscriptionPackage.durationDays,
       },
@@ -813,6 +1008,7 @@ class PaymentService {
       .find({ userId })
       .select("-cardToken")
       .populate("packageId", "name description price currency durationDays")
+      .populate("packageIds", "name price currency durationDays")
       .sort({ createdAt: -1 })
       .lean();
 
@@ -838,6 +1034,7 @@ class PaymentService {
       .findOne({ _id: orderId, userId } as any)
       .select("-cardToken")
       .populate("packageId", "name description price currency durationDays")
+      .populate("packageIds", "name price currency durationDays")
       .lean();
 
     if (!order) {

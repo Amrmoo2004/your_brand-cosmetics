@@ -89,10 +89,19 @@ export const invoiceEmailTemplate = (params: InvoiceEmailParams): string => {
         month: "long",
         day: "numeric",
     });
-    const formattedAmount = `${params.currency || "EGP"} ${Number(params.amount || 0).toFixed(2)}`;
-    const methodLabel = params.cardLastFour
-        ? `${params.paymentMethod || "Card"} •••• ${params.cardLastFour}`
-        : params.paymentMethod || "Kashier Online Payment";
+    const formattedAmount = escapeHtml(
+        `${params.currency || "EGP"} ${Number(params.amount || 0).toFixed(2)}`
+    );
+    const methodLabel = escapeHtml(
+        params.cardLastFour
+            ? `${params.paymentMethod || "Card"} •••• ${params.cardLastFour}`
+            : params.paymentMethod || "Kashier Online Payment"
+    );
+    const safeCustomerName = escapeHtml(params.customerName || "Valued Customer");
+    const safeCustomerEmail = escapeHtml(params.customerEmail || "");
+    const safeOrderId = escapeHtml(params.orderId || "");
+    const safePackageName = escapeHtml(params.packageName || "Subscription Plan");
+    const safeTransactionId = params.transactionId ? escapeHtml(params.transactionId) : "";
 
     return `
     <!DOCTYPE html>
@@ -128,7 +137,7 @@ export const invoiceEmailTemplate = (params: InvoiceEmailParams): string => {
                         <!-- Greeting -->
                         <tr>
                             <td style="padding:32px 36px 20px 36px;">
-                                <p style="margin:0 0 8px 0;font-size:16px;font-weight:600;color:#003B1B;">Hello ${params.customerName},</p>
+                                <p style="margin:0 0 8px 0;font-size:16px;font-weight:600;color:#003B1B;">Hello ${safeCustomerName},</p>
                                 <p style="margin:0;font-size:14px;line-height:1.65;color:#4B5563;">
                                     Thank you for subscribing to <strong>Your Brand Cosmetics</strong>. Your payment has been confirmed and your laboratory access is now active.
                                 </p>
@@ -142,7 +151,7 @@ export const invoiceEmailTemplate = (params: InvoiceEmailParams): string => {
                                     <tr>
                                         <td style="padding:16px 20px;width:50%;vertical-align:top;border-bottom:1px solid #E3EFE6;">
                                             <p style="margin:0 0 4px 0;font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:#6B7280;font-weight:700;">Invoice / Order ID</p>
-                                            <p style="margin:0;font-size:13px;font-weight:600;color:#111827;word-break:break-all;">${params.orderId}</p>
+                                            <p style="margin:0;font-size:13px;font-weight:600;color:#111827;word-break:break-all;">${safeOrderId}</p>
                                         </td>
                                         <td style="padding:16px 20px;width:50%;vertical-align:top;border-bottom:1px solid #E3EFE6;">
                                             <p style="margin:0 0 4px 0;font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:#6B7280;font-weight:700;">Payment Date</p>
@@ -152,7 +161,7 @@ export const invoiceEmailTemplate = (params: InvoiceEmailParams): string => {
                                     <tr>
                                         <td style="padding:16px 20px;width:50%;vertical-align:top;">
                                             <p style="margin:0 0 4px 0;font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:#6B7280;font-weight:700;">Billed To</p>
-                                            <p style="margin:0;font-size:13px;font-weight:600;color:#111827;">${params.customerEmail}</p>
+                                            <p style="margin:0;font-size:13px;font-weight:600;color:#111827;">${safeCustomerEmail}</p>
                                         </td>
                                         <td style="padding:16px 20px;width:50%;vertical-align:top;">
                                             <p style="margin:0 0 4px 0;font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:#6B7280;font-weight:700;">Payment Method</p>
@@ -176,8 +185,8 @@ export const invoiceEmailTemplate = (params: InvoiceEmailParams): string => {
                                     <tbody>
                                         <tr>
                                             <td style="padding:16px 0;border-bottom:1px solid #E5EFE8;">
-                                                <p style="margin:0 0 4px 0;font-size:15px;font-weight:700;color:#003B1B;">${params.packageName}</p>
-                                                <p style="margin:0;font-size:12px;color:#6B7280;">Active through ${formattedExpiry}${params.transactionId ? ` &bull; Ref: ${params.transactionId}` : ""}</p>
+                                                <p style="margin:0 0 4px 0;font-size:15px;font-weight:700;color:#003B1B;">${safePackageName}</p>
+                                                <p style="margin:0;font-size:12px;color:#6B7280;">Active through ${formattedExpiry}${safeTransactionId ? ` &bull; Ref: ${safeTransactionId}` : ""}</p>
                                             </td>
                                             <td align="right" style="padding:16px 0;border-bottom:1px solid #E5EFE8;font-size:15px;font-weight:700;color:#111827;white-space:nowrap;">
                                                 ${formattedAmount}

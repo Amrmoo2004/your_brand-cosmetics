@@ -8,10 +8,26 @@ export interface ResolvedPaymentSettings {
   usdExchangeRate: number;
   autoDetectCurrency: boolean;
   usdCheckoutEnabled: boolean;
+  bundleDiscountEnabled: boolean;
+  bundleDiscountPercent: number;
 }
 
 export const PAYMENT_SETTINGS_CACHE_KEY = "payment:settings";
 const PAYMENT_SETTINGS_TTL_MS = 60 * 1000;
+
+export const BUNDLE_MIN_PACKAGES = 2;
+export const BUNDLE_MAX_PACKAGES = 10;
+
+function normalizeBundlePercent(value: unknown): number {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Number(Math.min(99, num).toFixed(2));
+}
+
+/** Active bundle discount percent (0 when the offer is off). */
+export function getActiveBundleDiscount(settings: ResolvedPaymentSettings): number {
+  return settings.bundleDiscountEnabled ? settings.bundleDiscountPercent : 0;
+}
 
 function getDefaultExchangeRate(): number {
   const fromEnv = Number(process.env.USD_EXCHANGE_RATE);
@@ -33,6 +49,8 @@ export async function getPaymentSettings(): Promise<ResolvedPaymentSettings> {
         : getDefaultExchangeRate(),
     autoDetectCurrency: doc ? doc.autoDetectCurrency !== false : true,
     usdCheckoutEnabled: doc ? doc.usdCheckoutEnabled === true : false,
+    bundleDiscountEnabled: doc ? (doc as any).bundleDiscountEnabled === true : false,
+    bundleDiscountPercent: normalizeBundlePercent((doc as any)?.bundleDiscountPercent),
   };
 
   memoryCache.set(PAYMENT_SETTINGS_CACHE_KEY, settings, PAYMENT_SETTINGS_TTL_MS);
