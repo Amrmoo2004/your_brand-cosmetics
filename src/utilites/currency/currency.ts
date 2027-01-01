@@ -3,6 +3,41 @@ import { paymentSettingsModel } from "../../modules/DB/models/paymentSettings.mo
 import { memoryCache } from "../cache/memoryCache.js";
 
 export type SupportedCurrency = "EGP" | "USD";
+export type SupportedLanguage = "ar" | "en";
+
+export const ARAB_COUNTRY_CODES = new Set([
+  "EG", // Egypt
+  "SA", // Saudi Arabia
+  "AE", // United Arab Emirates
+  "KW", // Kuwait
+  "QA", // Qatar
+  "BH", // Bahrain
+  "OM", // Oman
+  "JO", // Jordan
+  "LB", // Lebanon
+  "SY", // Syria
+  "IQ", // Iraq
+  "PS", // Palestine
+  "YE", // Yemen
+  "LY", // Libya
+  "TN", // Tunisia
+  "DZ", // Algeria
+  "MA", // Morocco
+  "SD", // Sudan
+  "MR", // Mauritania
+  "SO", // Somalia
+  "DJ", // Djibouti
+  "KM", // Comoros
+]);
+
+export function isArabCountry(countryCode: string | null | undefined): boolean {
+  const code = String(countryCode || "").trim().toUpperCase();
+  return ARAB_COUNTRY_CODES.has(code);
+}
+
+export function getLanguageForCountry(countryCode: string | null | undefined): SupportedLanguage {
+  return isArabCountry(countryCode) ? "ar" : "en";
+}
 
 export interface ResolvedPaymentSettings {
   usdExchangeRate: number;
@@ -63,46 +98,142 @@ export function invalidatePaymentSettingsCache(): void {
 
 /**
  * Extracts a 2-letter ISO country code from CDN/proxy headers (Cloudflare `CF-IPCountry`).
+ * In production, only `CF-IPCountry` is trusted to prevent client header spoofing.
  * Returns null if not present or unknown (e.g., localhost, Tor `T1`, unknown `XX`).
  */
 export function detectCountryFromRequest(req: Request): string | null {
-  const raw =
-    (req.headers["cf-ipcountry"] as string | undefined) ||
-    (req.headers["x-vercel-ip-country"] as string | undefined) ||
-    (req.headers["x-country-code"] as string | undefined) ||
-    "";
+  const isProd = process.env.NODE_ENV === "production";
+  const raw = isProd
+    ? (req.headers["cf-ipcountry"] as string | undefined) || ""
+    : (req.headers["cf-ipcountry"] as string | undefined) ||
+      (req.headers["x-vercel-ip-country"] as string | undefined) ||
+      (req.headers["x-country-code"] as string | undefined) ||
+      "";
 
   const code = String(raw).trim().toUpperCase();
   if (/^[A-Z]{2}$/.test(code) && code !== "XX" && code !== "T1") {
     return code;
   }
 
-  const envFallback = String(process.env.DEFAULT_COUNTRY_CODE || "").trim().toUpperCase();
-  if (/^[A-Z]{2}$/.test(envFallback)) {
-    return envFallback;
+  if (!isProd) {
+    const envFallback = String(process.env.DEFAULT_COUNTRY_CODE || "").trim().toUpperCase();
+    if (/^[A-Z]{2}$/.test(envFallback)) {
+      return envFallback;
+    }
   }
 
   return null;
 }
 
 /**
- * Determines visitor's default checkout currency from request country:
- * - Egypt (`EG`) or undetected (e.g. localhost) -> `EGP`
- * - Any country outside Egypt -> `USD`
+ * Determines visitor's default checkout currency and language from request country:
+ * - In development/non-prod when undetected (e.g. localhost) -> `EG` (`EGP`, `ar`)
+ * - In production when undetected / unknown (`XX`, `T1`) -> `XX` (non-Egypt: `USD`, `en`)
+ * - Egypt (`EG`) -> `EGP` (`ar`)
+ * - Arab countries outside Egypt -> `USD` (`ar`)
+ * - Outside Arab countries -> `USD` (`en`)
  */
 export function detectVisitorCurrency(req: Request): {
-  countryCode: string | null;
+  countryCode: string;
   isEgypt: boolean;
+  isArabCountry: boolean;
   detectedCurrency: SupportedCurrency;
+  detectedLanguage: SupportedLanguage;
 } {
+  const isProd = process.env.NODE_ENV === "production";
   const countryCode = detectCountryFromRequest(req);
-  // Default to Egypt (EGP) when no geo header exists (e.g. local dev)
-  const isEgypt = !countryCode || countryCode === "EG";
+  const resolvedCountry = countryCode || (isProd ? "XX" : "EG");
+  const isEgypt = resolvedCountry === "EG";
+  const arab = isArabCountry(resolvedCountry);
   return {
-    countryCode: countryCode || "EG",
+    countryCode: resolvedCountry,
     isEgypt,
+    isArabCountry: arab,
     detectedCurrency: isEgypt ? "EGP" : "USD",
+    detectedLanguage: getLanguageForCountry(resolvedCountry),
   };
+}
+
+/**
+ * Projects a package for a non-admin visitor so API responses never leak
+ * the other region's price (`usdPrice` / `usdOfferValue`).
+ */
+export function projectPackageForVisitor<T extends Record<string, any>>(
+  pkg: T,
+  targetCurrency: SupportedCurrency,
+  settings: ResolvedPaymentSettings
+): T {
+  const projected: Record<string, any> = { ...pkg };
+  delete projected.usdPrice;
+  delete projected.usdOfferValue;
+
+  const nativeCurrency = String(pkg?.currency || "EGP").trim().toUpperCase();
+  const basePrice = Math.max(0, Number(pkg?.price) || 0);
+  const rawUsdPrice = Number(pkg?.usdPrice);
+  const hasCustomUsd = Number.isFinite(rawUsdPrice) && rawUsdPrice > 0;
+  const offerType = String(pkg?.offerType || "none").toLowerCase();
+  const rawOfferValue = Number(pkg?.offerValue);
+
+  if (settings.autoDetectCurrency && targetCurrency === "USD" && nativeCurrency === "EGP") {
+    if (hasCustomUsd) {
+      const usdPrice = Number(rawUsdPrice.toFixed(2));
+      projected.price = usdPrice;
+      projected.currency = "USD";
+
+      if (offerType === "fixed") {
+        const hasExplicitUsdOffer =
+          pkg?.usdOfferValue !== null &&
+          pkg?.usdOfferValue !== undefined &&
+          pkg?.usdOfferValue !== "";
+        const rawUsdOffer = Number(pkg?.usdOfferValue);
+
+        if (
+          hasExplicitUsdOffer &&
+          Number.isFinite(rawUsdOffer) &&
+          rawUsdOffer >= 0 &&
+          rawUsdOffer < usdPrice
+        ) {
+          projected.offerValue = Number(rawUsdOffer.toFixed(2));
+        } else if (
+          basePrice > 0 &&
+          Number.isFinite(rawOfferValue) &&
+          rawOfferValue >= 0 &&
+          rawOfferValue < basePrice
+        ) {
+          projected.offerValue = Number((usdPrice * (rawOfferValue / basePrice)).toFixed(2));
+        }
+      }
+    } else {
+      projected.price = convertPackageAmount(
+        basePrice,
+        "EGP",
+        "USD",
+        settings.usdExchangeRate,
+        true
+      ).amount;
+      projected.currency = "USD";
+
+      if (
+        offerType === "fixed" &&
+        Number.isFinite(rawOfferValue) &&
+        rawOfferValue >= 0 &&
+        rawOfferValue < basePrice
+      ) {
+        projected.offerValue =
+          rawOfferValue === 0
+            ? 0
+            : convertPackageAmount(
+                rawOfferValue,
+                "EGP",
+                "USD",
+                settings.usdExchangeRate,
+                true
+              ).amount;
+      }
+    }
+  }
+
+  return projected as T;
 }
 
 /**

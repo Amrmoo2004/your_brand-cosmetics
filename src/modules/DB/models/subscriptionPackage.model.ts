@@ -6,11 +6,13 @@ export interface ISubscriptionPackage extends Document {
   name: string;
   description: string;
   price: number;
+  usdPrice?: number | null;
   allowMonthly: boolean;
   allowYearly: boolean;
   annualDiscountPercent: number;
   offerType: PackageOfferType;
   offerValue: number;
+  usdOfferValue?: number | null;
   offerLabel?: string;
   currency: string;
   durationDays: number;
@@ -36,6 +38,11 @@ const subscriptionPackageSchema = new Schema<ISubscriptionPackage>(
       required: true,
       min: 0,
     },
+    usdPrice: {
+      type: Number,
+      default: null,
+      min: 0,
+    },
     allowMonthly: {
       type: Boolean,
       default: true,
@@ -58,6 +65,11 @@ const subscriptionPackageSchema = new Schema<ISubscriptionPackage>(
     offerValue: {
       type: Number,
       default: 0,
+      min: 0,
+    },
+    usdOfferValue: {
+      type: Number,
+      default: null,
       min: 0,
     },
     offerLabel: {

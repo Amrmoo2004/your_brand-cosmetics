@@ -43,12 +43,20 @@ const FAILURE_STATUSES = [
  * - monthly -> the package's own duration if it is a short (< 365d) period, else 30 days
  * - legacy orders without a stored billing cycle keep the old behaviour (package.durationDays)
  */
-function computeEffectiveBasePrice(pkg: {
-  price?: number;
-  offerType?: string;
-  offerValue?: number;
-}): number {
-  const basePrice = Math.max(0, Number(pkg?.price || 0));
+function computeEffectiveBasePrice(
+  pkg: {
+    price?: number;
+    usdPrice?: number | null;
+    offerType?: string;
+    offerValue?: number;
+    usdOfferValue?: number | null;
+  },
+  useCustomUsd = false
+): number {
+  const egyptBasePrice = Math.max(0, Number(pkg?.price || 0));
+  const basePrice = useCustomUsd
+    ? Math.max(0, Number(pkg?.usdPrice || 0))
+    : egyptBasePrice;
   const offerType = String(pkg?.offerType || "none").toLowerCase();
   const offerValue = Number(pkg?.offerValue);
 
@@ -62,14 +70,35 @@ function computeEffectiveBasePrice(pkg: {
     return Number(Math.max(0, basePrice * (1 - offerValue / 100)).toFixed(2));
   }
 
-  if (
-    basePrice > 0 &&
-    offerType === "fixed" &&
-    Number.isFinite(offerValue) &&
-    offerValue >= 0 &&
-    offerValue < basePrice
-  ) {
-    return Number(offerValue.toFixed(2));
+  if (basePrice > 0 && offerType === "fixed") {
+    if (useCustomUsd) {
+      const hasExplicitUsdOffer =
+        pkg?.usdOfferValue !== null &&
+        pkg?.usdOfferValue !== undefined;
+      const rawUsdOffer = Number(pkg?.usdOfferValue);
+      if (
+        hasExplicitUsdOffer &&
+        Number.isFinite(rawUsdOffer) &&
+        rawUsdOffer >= 0 &&
+        rawUsdOffer < basePrice
+      ) {
+        return Number(rawUsdOffer.toFixed(2));
+      }
+      if (
+        egyptBasePrice > 0 &&
+        Number.isFinite(offerValue) &&
+        offerValue >= 0 &&
+        offerValue < egyptBasePrice
+      ) {
+        return Number((basePrice * (offerValue / egyptBasePrice)).toFixed(2));
+      }
+    } else if (
+      Number.isFinite(offerValue) &&
+      offerValue >= 0 &&
+      offerValue < basePrice
+    ) {
+      return Number(offerValue.toFixed(2));
+    }
   }
 
   return Number(basePrice.toFixed(2));
@@ -88,10 +117,11 @@ function computeAccessDays(
 
 type BillingCycle = "monthly" | "yearly";
 
-/** Price of one package for the requested cycle (offer + annual discount), in its native currency. */
+/** Price of one package for the requested cycle (offer + annual discount), in its active regional currency. */
 function computePackageCharge(
   pkg: any,
-  billingCycle: string | null | undefined
+  billingCycle: string | null | undefined,
+  useCustomUsd = false
 ): { effectiveCycle: BillingCycle; finalPrice: number } {
   const allowMonthly = pkg?.allowMonthly !== false;
   const allowYearly = pkg?.allowYearly !== false;
@@ -103,7 +133,7 @@ function computePackageCharge(
     ? "yearly"
     : "monthly";
   const discount = pkg?.annualDiscountPercent ?? 20;
-  const effectiveBasePrice = computeEffectiveBasePrice(pkg);
+  const effectiveBasePrice = computeEffectiveBasePrice(pkg, useCustomUsd);
   const finalPrice =
     allowMonthly && effectiveCycle === "yearly"
       ? Number((effectiveBasePrice * 12 * (1 - discount / 100)).toFixed(2))
@@ -114,7 +144,7 @@ function computePackageCharge(
 /**
  * Server-side quote for one or more packages paid in a single Kashier order.
  * The bundle discount is applied on the combined total when 2+ packages are bought together.
- * Never trust prices sent by the browser — this is the only source of the charged amount.
+ * Never trust prices or currencies sent by the browser — this is the only source of the charged amount.
  */
 export function quoteOrder(
   packages: any[],
@@ -131,7 +161,20 @@ export function quoteOrder(
 } {
   const isBundle = packages.length >= BUNDLE_MIN_PACKAGES;
   const items = packages.map((pkg) => {
-    const { effectiveCycle, finalPrice } = computePackageCharge(pkg, billingCycle);
+    const nativeCurrency = String(pkg?.currency || "EGP").trim().toUpperCase();
+    const rawUsdPrice = Number(pkg?.usdPrice);
+    const useCustomUsd =
+      settings.autoDetectCurrency &&
+      targetCurrency === "USD" &&
+      nativeCurrency === "EGP" &&
+      Number.isFinite(rawUsdPrice) &&
+      rawUsdPrice > 0;
+
+    const { effectiveCycle, finalPrice } = computePackageCharge(
+      pkg,
+      billingCycle,
+      useCustomUsd
+    );
     if (finalPrice <= 0) {
       throw new BadRequestException(
         isBundle
@@ -139,13 +182,26 @@ export function quoteOrder(
           : "Free packages do not require payment checkout"
       );
     }
-    const charge = convertPackageAmount(
-      finalPrice,
-      pkg?.currency || "EGP",
-      targetCurrency,
-      settings.usdExchangeRate,
-      settings.autoDetectCurrency || !settings.usdCheckoutEnabled
-    );
+
+    const charge = useCustomUsd
+      ? settings.usdCheckoutEnabled
+        ? { amount: finalPrice, currency: "USD", converted: false }
+        : convertPackageAmount(
+            finalPrice,
+            "USD",
+            "EGP",
+            settings.usdExchangeRate,
+            true
+          )
+      : convertPackageAmount(
+          finalPrice,
+          nativeCurrency,
+          settings.autoDetectCurrency && settings.usdCheckoutEnabled
+            ? targetCurrency
+            : "EGP",
+          settings.usdExchangeRate,
+          settings.autoDetectCurrency || !settings.usdCheckoutEnabled
+        );
     return { effectiveCycle, charge };
   });
 
@@ -226,13 +282,15 @@ class PaymentService {
       message: "Currency context retrieved successfully",
       countryCode: visitor.countryCode,
       isEgypt: visitor.isEgypt,
+      isArabCountry: visitor.isArabCountry,
+      detectedLanguage: visitor.detectedLanguage,
       detectedCurrency: settings.autoDetectCurrency ? visitor.detectedCurrency : "EGP",
       usdExchangeRate: settings.usdExchangeRate,
       autoDetectCurrency: settings.autoDetectCurrency,
       usdCheckoutEnabled: settings.usdCheckoutEnabled,
       bundleDiscountEnabled: settings.bundleDiscountEnabled,
       bundleDiscountPercent: settings.bundleDiscountPercent,
-      supportedCurrencies: settings.autoDetectCurrency ? ["EGP", "USD"] : ["EGP"],
+      supportedCurrencies: [settings.autoDetectCurrency ? visitor.detectedCurrency : "EGP"],
     });
   };
 
@@ -295,7 +353,6 @@ class PaymentService {
       packageId,
       packageIds: rawPackageIds,
       billingCycle,
-      currency: requestedCurrency,
     } = validation.createCheckoutSchema.parse(req.body);
     const userId = (req as any).user._id;
 
@@ -368,22 +425,18 @@ class PaymentService {
       throw new BadRequestException("Payment gateway is not configured properly");
     }
 
-    // Resolve checkout currency:
-    // - When usdCheckoutEnabled is true: Egypt -> EGP, outside Egypt / USD choice -> USD on Kashier
-    // - When usdCheckoutEnabled is false: display USD on site, but always charge EGP on Kashier
-    //   (prevents Kashier "invalid credentials" when USD terminal is not yet activated on MID)
+    // Resolve region strictly from server-side geo header (never trust req.body.currency):
+    // - Egypt -> EGP
+    // - Outside Egypt -> USD pricing (custom usdPrice or exchange rate);
+    //   if usdCheckoutEnabled is false, Kashier settles the EGP equivalent of the USD price.
     const visitor = detectVisitorCurrency(req);
-    const desiredCurrency: SupportedCurrency = paymentSettings.autoDetectCurrency
-      ? requestedCurrency || visitor.detectedCurrency
+    const regionCurrency: SupportedCurrency = paymentSettings.autoDetectCurrency
+      ? visitor.detectedCurrency
       : "EGP";
-    const targetCurrency: SupportedCurrency =
-      paymentSettings.autoDetectCurrency && paymentSettings.usdCheckoutEnabled
-        ? desiredCurrency
-        : "EGP";
     const quote = quoteOrder(
       selectedPackages,
       billingCycle,
-      targetCurrency,
+      regionCurrency,
       paymentSettings,
       bundleDiscountPercent
     );
@@ -935,16 +988,15 @@ class PaymentService {
     const kashierOrderId = `RNW-${crypto.randomUUID()}`;
 
     const paymentSettings = await getPaymentSettings();
-    const preferredCurrency: SupportedCurrency =
-      paymentSettings.usdCheckoutEnabled &&
-      String(lastOrder.currency || "").toUpperCase() === "USD"
-        ? "USD"
-        : "EGP";
+    const visitor = detectVisitorCurrency(req);
+    const regionCurrency: SupportedCurrency = paymentSettings.autoDetectCurrency
+      ? visitor.detectedCurrency
+      : "EGP";
     // Bundle renewals keep the bundle discount only while the offer is still active
     const quote = quoteOrder(
       renewalPackages,
       lastOrder.billingCycle || "monthly",
-      preferredCurrency,
+      regionCurrency,
       paymentSettings,
       isBundleRenewal ? getActiveBundleDiscount(paymentSettings) : 0
     );

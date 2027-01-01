@@ -16,7 +16,15 @@ router.post(
   subscriptionPackageService.create
 );
 
-// Everyone (including public visitors) can view packages to purchase
+// Admin view with full regional prices (Egypt EGP + International USD)
+router.get(
+  "/admin",
+  protect,
+  restrictTo("admin"),
+  subscriptionPackageService.getAllAdmin
+);
+
+// Everyone (including public visitors) can view packages filtered to their region
 router.get("/", subscriptionPackageService.getAll);
 
 router.get(
