@@ -84,6 +84,9 @@ const ingredientCategorySchema = new Schema<IIngredientCategory>(
   }
 );
 
+ingredientCategorySchema.index({ activeStatus: 1, displayOrder: 1 });
+ingredientCategorySchema.index({ displayOrder: 1 });
+
 export const ingredientCategoryModel = mongoose.model<IIngredientCategory>(
   "IngredientCategory",
   ingredientCategorySchema

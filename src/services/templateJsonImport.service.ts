@@ -265,7 +265,7 @@ export async function importTemplatesFromJson(opts: ImportJsonOptions) {
     throw new BadRequestException("Invalid overridePackageId format.");
   }
 
-  const [allPackages, allCategories, allPhases, allIngredients] = await Promise.all([
+  const [allPackages, allCategories, allPhases, allIngredients, existingTemplates] = await Promise.all([
     subscriptionPackageModel.find({}).select("_id name description").lean(),
     ingredientCategoryModel.find({}).select("_id code name").lean(),
     phaseModel.find({}).select("_id code name").lean(),
@@ -273,7 +273,17 @@ export async function importTemplatesFromJson(opts: ImportJsonOptions) {
       .find({})
       .select("_id commercialName inciName internalCode categoryId originSource certifications usageGuidelines chemistry")
       .lean(),
+    formulaTemplateModel.find({}).select("_id templateName packageId").lean(),
   ]);
+
+  const existingTplById = new Map<string, { _id: any }>();
+  const existingTplByPkgAndName = new Map<string, { _id: any }>();
+  for (const t of existingTemplates) {
+    existingTplById.set(String(t._id), { _id: t._id });
+    if (t.packageId && t.templateName) {
+      existingTplByPkgAndName.set(`${String(t.packageId)}::${t.templateName}`, { _id: t._id });
+    }
+  }
 
   const overridePkg = overridePackageId
     ? allPackages.find((p) => String(p._id) === String(overridePackageId)) || null
@@ -344,6 +354,7 @@ export async function importTemplatesFromJson(opts: ImportJsonOptions) {
   const ingNameByIdStr = new Map<string, string>();
   const ingByNormCommercial = new Map<string, (typeof allIngredients)[number]>();
   const ingByNormInci = new Map<string, (typeof allIngredients)[number]>();
+  const ingsByNormKey = new Map<string, (typeof allIngredients)[number][]>();
   const ingredientsByCatId = new Map<string, (typeof allIngredients)[number][]>();
 
   for (const ing of allIngredients) {
@@ -352,8 +363,18 @@ export async function importTemplatesFromJson(opts: ImportJsonOptions) {
     ingNameByIdStr.set(idStr, ing.commercialName);
     const cNorm = normalizeKey(ing.commercialName);
     const iNorm = normalizeKey(ing.inciName);
-    if (cNorm && !ingByNormCommercial.has(cNorm)) ingByNormCommercial.set(cNorm, ing);
-    if (iNorm && !ingByNormInci.has(iNorm)) ingByNormInci.set(iNorm, ing);
+    if (cNorm) {
+      if (!ingByNormCommercial.has(cNorm)) ingByNormCommercial.set(cNorm, ing);
+      if (!ingsByNormKey.has(cNorm)) ingsByNormKey.set(cNorm, []);
+      ingsByNormKey.get(cNorm)!.push(ing);
+    }
+    if (iNorm) {
+      if (!ingByNormInci.has(iNorm)) ingByNormInci.set(iNorm, ing);
+      if (iNorm !== cNorm) {
+        if (!ingsByNormKey.has(iNorm)) ingsByNormKey.set(iNorm, []);
+        ingsByNormKey.get(iNorm)!.push(ing);
+      }
+    }
     const cid = String(ing.categoryId);
     if (!ingredientsByCatId.has(cid)) ingredientsByCatId.set(cid, []);
     ingredientsByCatId.get(cid)!.push(ing);
@@ -487,18 +508,15 @@ export async function importTemplatesFromJson(opts: ImportJsonOptions) {
         }
       } else {
         const exNorm = normalizeKey(s);
-        let matchedEx = false;
-        for (const ing of allIngredients) {
-          if (normalizeKey(ing.commercialName) === exNorm || normalizeKey(ing.inciName) === exNorm) {
-            matchedEx = true;
-            const sid = String(ing._id);
-            if (!excludedIdSet.has(sid)) {
-              excludedIdSet.add(sid);
-              excludedObjIds.push(ing._id as mongoose.Types.ObjectId);
-            }
+        const matches = exNorm ? ingsByNormKey.get(exNorm) || [] : [];
+        for (const ing of matches) {
+          const sid = String(ing._id);
+          if (!excludedIdSet.has(sid)) {
+            excludedIdSet.add(sid);
+            excludedObjIds.push(ing._id as mongoose.Types.ObjectId);
           }
         }
-        if (!matchedEx && s) {
+        if (matches.length === 0 && s) {
           warnings.push(`Excluded ingredient "${s}" not found in DB (skipped).`);
         }
       }
@@ -791,16 +809,10 @@ export async function importTemplatesFromJson(opts: ImportJsonOptions) {
     const rawTplId = String(tpl._id || tpl.id || "").trim();
     let existingDoc: { _id: any } | null = null;
     if (rawTplId && mongoose.isValidObjectId(rawTplId)) {
-      existingDoc = await formulaTemplateModel
-        .findById(rawTplId)
-        .select("_id")
-        .lean();
+      existingDoc = existingTplById.get(rawTplId) || null;
     }
     if (!existingDoc && pkg && templateName) {
-      existingDoc = await formulaTemplateModel
-        .findOne({ templateName, packageId: pkg._id })
-        .select("_id")
-        .lean();
+      existingDoc = existingTplByPkgAndName.get(`${String(pkg._id)}::${templateName}`) || null;
     }
 
     const uniqueIngredientsCount = mappedPhases.reduce(
@@ -868,13 +880,16 @@ export async function importTemplatesFromJson(opts: ImportJsonOptions) {
       );
     }
 
-    for (const item of preparedUpserts) {
-      await formulaTemplateModel.findOneAndUpdate(item.filter, item.update, {
-        upsert: true,
-        returnDocument: "after",
-        runValidators: true,
-        setDefaultsOnInsert: true,
-      });
+    if (preparedUpserts.length > 0) {
+      await formulaTemplateModel.bulkWrite(
+        preparedUpserts.map((item) => ({
+          updateOne: {
+            filter: item.filter,
+            update: item.update,
+            upsert: true,
+          },
+        }))
+      );
     }
     memoryCache.invalidatePrefix("templates:");
   }

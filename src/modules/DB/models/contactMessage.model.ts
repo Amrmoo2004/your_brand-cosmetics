@@ -33,6 +33,8 @@ const contactMessageSchema = new Schema<IContactMessage>(
   { timestamps: true }
 );
 
+contactMessageSchema.index({ createdAt: -1 });
+
 export const contactMessageModel = model<IContactMessage>(
   "ContactMessage",
   contactMessageSchema

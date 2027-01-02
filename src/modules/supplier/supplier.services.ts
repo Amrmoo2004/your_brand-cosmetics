@@ -47,48 +47,32 @@ class SupplierService {
   // Public: list ONLY approved suppliers for the public directory
   getPublicApproved = async (req: Request, res: Response): Promise<void> => {
     const specialty = String(req.query.specialty || "").trim().slice(0, 80);
-    const country = String(req.query.country || "").trim().slice(0, 80);
-    const q = String(req.query.q || "").trim().slice(0, 100);
+    const country = String(req.query.country || "").trim().slice(0, 80).toLowerCase();
+    const q = String(req.query.q || "").trim().slice(0, 100).toLowerCase();
 
-    const shouldCache = !q;
-    const cacheKey = `${PUBLIC_CACHE_PREFIX}${specialty}|${country}`;
-    if (shouldCache) {
-      const cached = memoryCache.get<any[]>(cacheKey);
-      if (cached) {
-        res.status(200).json({
-          message: "Approved suppliers retrieved successfully",
-          count: cached.length,
-          suppliers: cached,
-        });
-        return;
+    const allApproved = await memoryCache.getOrSet(
+      `${PUBLIC_CACHE_PREFIX}all`,
+      () =>
+        supplierModel
+          .find({ status: "approved" })
+          .select("-adminNotes -reviewedBy")
+          .sort({ isFeatured: -1, createdAt: -1 })
+          .lean(),
+      2 * 60 * 1000
+    );
+
+    const suppliers = allApproved.filter((s: any) => {
+      if (specialty && specialty !== "all" && s.specialty !== specialty) return false;
+      if (country && country !== "all" && !String(s.country || "").toLowerCase().includes(country)) {
+        return false;
       }
-    }
-
-    const filter: Record<string, any> = { status: "approved" };
-    if (specialty && specialty !== "all") filter.specialty = specialty;
-    if (country && country !== "all") {
-      filter.country = { $regex: country.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
-    }
-    if (q) {
-      const safe = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      filter.$or = [
-        { companyName: { $regex: safe, $options: "i" } },
-        { description: { $regex: safe, $options: "i" } },
-        { country: { $regex: safe, $options: "i" } },
-        { city: { $regex: safe, $options: "i" } },
-        { productsOffered: { $regex: safe, $options: "i" } },
-      ];
-    }
-
-    const suppliers = await supplierModel
-      .find(filter)
-      .select("-adminNotes -reviewedBy")
-      .sort({ isFeatured: -1, createdAt: -1 })
-      .lean();
-
-    if (shouldCache) {
-      memoryCache.set(cacheKey, suppliers, 2 * 60 * 1000);
-    }
+      if (q) {
+        const products = Array.isArray(s.productsOffered) ? s.productsOffered.join(" ") : "";
+        const haystack = `${s.companyName || ""} ${s.description || ""} ${s.country || ""} ${s.city || ""} ${products}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
 
     res.status(200).json({
       message: "Approved suppliers retrieved successfully",

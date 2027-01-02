@@ -13,7 +13,7 @@ class IngredientCategoryService {
     const data = validation.createCategorySchema.parse(req.body);
     const userId = (req as any).user._id;
 
-    const existing = await ingredientCategoryModel.findOne({ code: data.code });
+    const existing = await ingredientCategoryModel.exists({ code: data.code });
     if (existing) {
       throw new BadRequestException(`Category with code "${data.code}" already exists`);
     }
@@ -33,29 +33,31 @@ class IngredientCategoryService {
     const { activeOnly } = req.query;
     const cacheKey = activeOnly === "true" ? "categories:active" : "categories:all";
 
-    let categories = memoryCache.get<any[]>(cacheKey);
-    if (!categories) {
-      const filter: any = {};
-      if (activeOnly === "true") {
-        filter.activeStatus = true;
-      }
+    const categories = await memoryCache.getOrSet(
+      cacheKey,
+      async () => {
+        const filter: any = {};
+        if (activeOnly === "true") {
+          filter.activeStatus = true;
+        }
 
-      const [rawCats, counts] = await Promise.all([
-        ingredientCategoryModel.find(filter).sort({ displayOrder: 1 }).lean(),
-        ingredientModel.aggregate([
-          { $group: { _id: "$categoryId", count: { $sum: 1 } } },
-        ]),
-      ]);
-      const countMap = new Map<string, number>();
-      for (const row of counts) {
-        if (row._id) countMap.set(String(row._id), row.count);
-      }
-      categories = rawCats.map((c: any) => ({
-        ...c,
-        ingredientCount: countMap.get(String(c._id)) || 0,
-      }));
-      memoryCache.set(cacheKey, categories, 5 * 60 * 1000);
-    }
+        const [rawCats, counts] = await Promise.all([
+          ingredientCategoryModel.find(filter).sort({ displayOrder: 1 }).lean(),
+          ingredientModel.aggregate([
+            { $group: { _id: "$categoryId", count: { $sum: 1 } } },
+          ]),
+        ]);
+        const countMap = new Map<string, number>();
+        for (const row of counts) {
+          if (row._id) countMap.set(String(row._id), row.count);
+        }
+        return rawCats.map((c: any) => ({
+          ...c,
+          ingredientCount: countMap.get(String(c._id)) || 0,
+        }));
+      },
+      5 * 60 * 1000
+    );
 
     res.status(200).json({
       message: "Categories retrieved successfully",
@@ -83,7 +85,7 @@ class IngredientCategoryService {
     const data = validation.updateCategorySchema.parse(req.body);
 
     if (data.code) {
-      const existing = await ingredientCategoryModel.findOne({
+      const existing = await ingredientCategoryModel.exists({
         code: data.code,
         _id: { $ne: id },
       });
@@ -101,6 +103,9 @@ class IngredientCategoryService {
       throw new BadRequestException("Category not found");
     }
     memoryCache.invalidatePrefix("categories:");
+    memoryCache.invalidatePrefix("ingredients:");
+    memoryCache.invalidatePrefix("phases:");
+    memoryCache.invalidatePrefix("globalRules:");
 
     res.status(200).json({
       message: "Category updated successfully",
@@ -116,6 +121,9 @@ class IngredientCategoryService {
       throw new BadRequestException("Category not found");
     }
     memoryCache.invalidatePrefix("categories:");
+    memoryCache.invalidatePrefix("ingredients:");
+    memoryCache.invalidatePrefix("phases:");
+    memoryCache.invalidatePrefix("globalRules:");
 
     res.status(200).json({
       message: "Category deleted successfully",

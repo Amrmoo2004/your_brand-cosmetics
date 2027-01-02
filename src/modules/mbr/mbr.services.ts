@@ -17,11 +17,11 @@ class MbrService {
     return userRole === "admin" ? { _id: id } : { _id: id, createdBy: userId };
   }
 
-  private generateMbrCode = async (): Promise<string> => {
+  private generateMbrCode = async (offset = 0): Promise<string> => {
     const year = new Date().getFullYear();
     const lastMbr = await mbrModel
-      .findOne({ mbrCode: { $regex: `^MBR-${year}-` } })
-      .sort({ createdAt: -1 })
+      .findOne({ mbrCode: { $gte: `MBR-${year}-`, $lt: `MBR-${year + 1}-` } })
+      .sort({ mbrCode: -1 })
       .select("mbrCode")
       .lean();
 
@@ -33,7 +33,7 @@ class MbrService {
       }
     }
 
-    return `MBR-${year}-${String(nextNumber).padStart(3, "0")}`;
+    return `MBR-${year}-${String(nextNumber + offset).padStart(3, "0")}`;
   };
 
   private incrementRevision = (currentRevision: string): string => {
@@ -66,8 +66,6 @@ class MbrService {
     if (!formula) {
       throw new BadRequestException("Formula not found or you do not have permission");
     }
-
-    const mbrCode = await this.generateMbrCode();
 
     // Build phases from formula if not provided directly
     let phases = data.phases;
@@ -147,7 +145,6 @@ class MbrService {
     const totalBatchWeight = phases.reduce((sum, p) => sum + (p.subtotal || 0), 0);
 
     const mbrPayload = stripUndefined({
-      mbrCode,
       formulaId: data.formulaId,
       status: data.status,
       revision: "Rev A.1",
@@ -162,7 +159,19 @@ class MbrService {
       createdBy: userId,
     });
 
-    const mbr = await mbrModel.create(mbrPayload as any);
+    let mbr: any;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const mbrCode = await this.generateMbrCode(attempt);
+      try {
+        mbr = await mbrModel.create({ ...mbrPayload, mbrCode } as any);
+        break;
+      } catch (err: any) {
+        if (err?.code === 11000 && attempt < 4) {
+          continue;
+        }
+        throw err;
+      }
+    }
 
     res.status(201).json({
       message: "MBR created successfully",

@@ -1,9 +1,9 @@
-import { ingredientModel, IIngredient } from "../modules/DB/models/ingredient.model.js";
+import { type IIngredient } from "../modules/DB/models/ingredient.model.js";
 import { ingredientCategoryModel } from "../modules/DB/models/ingredientCategory.model.js";
-import { formulaTemplateModel } from "../modules/DB/models/formulaTemplate.model.js";
 import { globalRuleModel } from "../modules/DB/models/globalRule.model.js";
 import { IValidationCheck } from "../modules/DB/models/mbr.model.js";
 import { memoryCache } from "../utilites/cache/memoryCache.js";
+import { loadFormulaContext, type FormulaLookupContext } from "./qsBalancer.service.js";
 
 function normalizeCatKey(str?: string): string {
   return String(str || "")
@@ -154,7 +154,8 @@ interface ValidationInput {
 
 export const validateFormula = async (
   input: ValidationInput,
-  templateId?: string
+  templateId?: string,
+  context?: FormulaLookupContext
 ): Promise<IValidationCheck[]> => {
   const checks: IValidationCheck[] = [];
   let checkCounter = 1;
@@ -191,19 +192,9 @@ export const validateFormula = async (
     });
   }
 
-  // ── 2. Collect all ingredient IDs for a single DB query ────────────────
-  const allIngredientIds = input.phases
-    .flatMap((p) => p.ingredients.map((i) => i.ingredientId?.toString()))
-    .filter(Boolean);
-
-  const ingredientDocs = await ingredientModel.find({
-    _id: { $in: allIngredientIds },
-  });
-
-  const ingredientMap = new Map<string, IIngredient>();
-  for (const doc of ingredientDocs) {
-    ingredientMap.set(doc._id.toString(), doc);
-  }
+  // ── 2. Load ingredients & optional template in parallel (or reuse shared context) ──
+  const { ingredientMap, template } =
+    context ?? (await loadFormulaContext(input.phases, templateId));
 
   // ── 3. Per-ingredient concentration range check ────────────────────────
   let allInRange = true;
@@ -243,10 +234,6 @@ export const validateFormula = async (
       message: "All ingredients are within their recommended concentration ranges.",
     });
   }
-
-  const template = templateId
-    ? await formulaTemplateModel.findById(templateId).lean()
-    : null;
 
   const effPhMin = input.targetpHMin ?? template?.targetPhMin;
   const effPhMax = input.targetpHMax ?? template?.targetPhMax;
@@ -304,14 +291,19 @@ export const validateFormula = async (
 
   // ── 4b. Global Chemistry Rules Engine (Electrolytes, Charge, Neutralization, Exclusions) ─
   const excludedSet = new Set(
-    (template?.excludedIngredients || []).map((id) => id.toString())
+    (template?.excludedIngredients || []).map((id: any) => id.toString())
   );
   const selectedDocs: IIngredient[] = [];
+  const seenDocIds = new Set<string>();
   for (const phase of input.phases) {
     for (const ing of phase.ingredients) {
       const doc = ingredientMap.get(ing.ingredientId?.toString());
-      if (doc && !selectedDocs.some((d) => d._id.equals(doc._id))) {
-        selectedDocs.push(doc);
+      if (doc) {
+        const idStr = String(doc._id);
+        if (!seenDocIds.has(idStr)) {
+          seenDocIds.add(idStr);
+          selectedDocs.push(doc);
+        }
       }
     }
   }
@@ -334,11 +326,11 @@ export const validateFormula = async (
     }
   }
 
-  let allCategories = memoryCache.get<any[]>("categories:validationMap");
-  if (!allCategories) {
-    allCategories = await ingredientCategoryModel.find({}).select("_id name code").lean();
-    memoryCache.set("categories:validationMap", allCategories, 5 * 60 * 1000);
-  }
+  const allCategories = await memoryCache.getOrSet(
+    "categories:validationMap",
+    () => ingredientCategoryModel.find({}).select("_id name code").lean(),
+    5 * 60 * 1000
+  );
   const catNameById = new Map<string, string>();
   for (const c of allCategories) {
     catNameById.set(String(c._id), c.name || "");
@@ -472,7 +464,7 @@ export const validateFormula = async (
   if (templateId) {
     if (template) {
       for (const phase of input.phases) {
-        const templatePhase = template.phases.find((p) => p.phaseName === phase.phaseName);
+        const templatePhase = template.phases.find((p: any) => p.phaseName === phase.phaseName);
         if (!templatePhase) continue;
 
         const nonAdjusterIngredients = phase.ingredients.filter((i) => {
@@ -638,12 +630,14 @@ export const validateFormula = async (
            }
 
            // Check for unauthorized categories (exempt conditional pH adjusters/neutralizers)
+           const allowedCatIds = new Set(
+             templatePhase.allowedCategories.map((c: any) => c.categoryId.toString())
+           );
            for (const ing of phase.ingredients) {
              const doc = ingredientMap.get(ing.ingredientId?.toString());
              if (!doc) continue;
              if (doc.chemistry?.phRole) continue;
-             const allowedCat = templatePhase.allowedCategories.find(c => c.categoryId.toString() === doc.categoryId.toString());
-             if (!allowedCat) {
+             if (!allowedCatIds.has(doc.categoryId.toString())) {
                checks.push({
                  id: `CHK-${checkCounter++}`,
                  name: "Unauthorized Category",
@@ -658,11 +652,11 @@ export const validateFormula = async (
   }
 
   // ── 7. Global + Template Compatibility Rules Engine ───────────────────────────
-  let activeGlobalRules = memoryCache.get<any[]>("globalRules:rawActive");
-  if (!activeGlobalRules) {
-    activeGlobalRules = await globalRuleModel.find({ activeStatus: true }).lean();
-    memoryCache.set("globalRules:rawActive", activeGlobalRules, 60 * 1000);
-  }
+  const activeGlobalRules = await memoryCache.getOrSet(
+    "globalRules:rawActive",
+    () => globalRuleModel.find({ activeStatus: true }).lean(),
+    60 * 1000
+  );
 
   const matchingGlobalRules = (activeGlobalRules || []).filter((gr) =>
     templateMatchesGlobalScope(template as any, gr.scopeCategory)
@@ -670,7 +664,7 @@ export const validateFormula = async (
 
   const combinedRules: any[] = [
     ...matchingGlobalRules.map((r) => ({ ...r, _isGlobal: true })),
-    ...((template?.compatibilityRules || []).map((r) => ({ ...r, _isGlobal: false }))),
+    ...((template?.compatibilityRules || []).map((r: any) => ({ ...r, _isGlobal: false }))),
   ];
 
   if (combinedRules.length > 0) {

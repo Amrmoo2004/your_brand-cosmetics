@@ -22,7 +22,8 @@ export const protect = async (req: Request, res: Response, next: NextFunction) =
       throw new ApplicationException("Invalid or expired session, please refresh", 401);
     }
 
-    const blCacheKey = `auth:bl:${hashToken(token)}`;
+    const tokenHash = hashToken(token);
+    const blCacheKey = `auth:bl:${tokenHash}`;
     const userCacheKey = `auth:user:${decoded.id}`;
 
     let isBlacklisted = memoryCache.get<boolean>(blCacheKey);
@@ -31,12 +32,12 @@ export const protect = async (req: Request, res: Response, next: NextFunction) =
     if (isBlacklisted === undefined || !currentUser) {
       const [blDoc, userDoc] = await Promise.all([
         isBlacklisted === undefined
-          ? tokenBlacklistModel.exists({ token: { $in: [hashToken(token), token] } })
+          ? tokenBlacklistModel.exists({ token: { $in: [tokenHash, token] } })
           : Promise.resolve(isBlacklisted),
         !currentUser
           ? userModel
               .findById(decoded.id)
-              .select("-password -refreshTokenHash")
+              .select("-password -otp -otpExpiresAt -cardToken -refreshTokenHash -avatarUrl")
               .lean()
           : Promise.resolve(currentUser),
       ]);

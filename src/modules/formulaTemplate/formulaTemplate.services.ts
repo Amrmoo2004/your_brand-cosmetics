@@ -1,7 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import mongoose from "mongoose";
 import { formulaTemplateModel } from "../DB/models/formulaTemplate.model.js";
-import { userModel } from "../DB/models/user.model.js";
 import { BadRequestException } from "../../utilites/response/response.js";
 import { stripUndefined } from "../../utilites/helpers/stripUndefined.js";
 import { hasActivePaidSubscription } from "../../middlewares/subscription.middleware.js";
@@ -14,18 +13,24 @@ import * as validation from "./formulaTemplate.validation.js";
  * prefers a template marked `isFreeTrial: true`, otherwise falls back to the first active template.
  */
 export async function getDesignatedTrialTemplateId(): Promise<string | null> {
-  const flagged = await formulaTemplateModel
-    .findOne({ activeStatus: true, isFreeTrial: true })
-    .select("_id")
-    .lean();
-  if (flagged?._id) return String(flagged._id);
+  return memoryCache.getOrSet(
+    "templates:trialId",
+    async () => {
+      const flagged = await formulaTemplateModel
+        .findOne({ activeStatus: true, isFreeTrial: true })
+        .select("_id")
+        .lean();
+      if (flagged?._id) return String(flagged._id);
 
-  const firstActive = await formulaTemplateModel
-    .findOne({ activeStatus: true })
-    .sort({ createdAt: 1 })
-    .select("_id")
-    .lean();
-  return firstActive?._id ? String(firstActive._id) : null;
+      const firstActive = await formulaTemplateModel
+        .findOne({ activeStatus: true })
+        .sort({ createdAt: 1 })
+        .select("_id")
+        .lean();
+      return firstActive?._id ? String(firstActive._id) : null;
+    },
+    5 * 60 * 1000
+  );
 }
 
 class FormulaTemplateService {
@@ -36,7 +41,10 @@ class FormulaTemplateService {
     const userId = (req as any).user._id;
 
     if (data.isFreeTrial) {
-      await formulaTemplateModel.updateMany({}, { isFreeTrial: false });
+      await formulaTemplateModel.updateMany(
+        { isFreeTrial: true },
+        { $set: { isFreeTrial: false } }
+      );
     }
 
     const template = await formulaTemplateModel.create(
@@ -81,8 +89,8 @@ class FormulaTemplateService {
   };
 
   getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const userRole = (req as any).user.role;
-    const userId = (req as any).user._id;
+    const user = (req as any).user;
+    const userRole = user.role;
     const isFull = req.query.full === "true";
 
     let filter: Record<string, any> = {};
@@ -92,7 +100,6 @@ class FormulaTemplateService {
     // - Paid subscribers see templates from their purchased packages
     // - Free-trial users see ONLY the single designated trial template
     if (userRole !== "admin") {
-      const user = await userModel.findById(userId).select("planStatus subscriptionEndDate purchasedPackages").lean();
       if (hasActivePaidSubscription(user)) {
         const purchasedPackages = (user?.purchasedPackages || []).map(String).sort();
         filter = { packageId: { $in: purchasedPackages }, activeStatus: true };
@@ -112,99 +119,91 @@ class FormulaTemplateService {
       }
     }
 
-    const cached = memoryCache.get<any[]>(cacheKey);
-    if (cached) {
-      res.status(200).json({
-        message: "Formula Templates retrieved successfully",
-        count: cached.length,
-        templates: cached,
-      });
-      return;
-    }
+    const templates = await memoryCache.getOrSet(
+      cacheKey,
+      async () => {
+        if (isFull) {
+          return formulaTemplateModel
+            .find(filter)
+            .populate("packageId", "name")
+            .populate("excludedIngredients", "commercialName inciName")
+            .populate("phases.phaseId", "name code description assignedCategories")
+            .populate("phases.allowedCategories.categoryId", "name code iconEnum description")
+            .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId technicalDescription usageGuidelines chemistry")
+            .lean();
+        }
+        // Cast string ObjectIds for aggregate $match
+        const aggMatch: Record<string, any> = { ...filter };
+        if (aggMatch._id && typeof aggMatch._id === "string") {
+          aggMatch._id = new mongoose.Types.ObjectId(aggMatch._id);
+        }
+        if (aggMatch.packageId?.$in && Array.isArray(aggMatch.packageId.$in)) {
+          aggMatch.packageId = {
+            $in: aggMatch.packageId.$in.map((id: any) =>
+              typeof id === "string" ? new mongoose.Types.ObjectId(id) : id
+            ),
+          };
+        }
 
-    let templates: any[];
-    if (isFull) {
-      templates = await formulaTemplateModel
-        .find(filter)
-        .populate("packageId", "name")
-        .populate("excludedIngredients", "commercialName inciName")
-        .populate("phases.phaseId", "name code description assignedCategories")
-        .populate("phases.allowedCategories.categoryId", "name code iconEnum description")
-        .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId technicalDescription usageGuidelines chemistry")
-        .lean();
-    } else {
-      // Cast string ObjectIds for aggregate $match
-      const aggMatch: Record<string, any> = { ...filter };
-      if (aggMatch._id && typeof aggMatch._id === "string") {
-        aggMatch._id = new mongoose.Types.ObjectId(aggMatch._id);
-      }
-      if (aggMatch.packageId?.$in && Array.isArray(aggMatch.packageId.$in)) {
-        aggMatch.packageId = {
-          $in: aggMatch.packageId.$in.map((id: any) =>
-            typeof id === "string" ? new mongoose.Types.ObjectId(id) : id
-          ),
-        };
-      }
-
-      // Lightweight summary: compute ingredientCount inside MongoDB so we transfer ~40 KB instead of ~5 MB
-      templates = await formulaTemplateModel.aggregate([
-        { $match: aggMatch },
-        { $sort: { createdAt: -1 } },
-        {
-          $lookup: {
-            from: "subscriptionpackages",
-            localField: "packageId",
-            foreignField: "_id",
-            pipeline: [{ $project: { name: 1 } }],
-            as: "_pkg",
+        // Lightweight summary: compute ingredientCount inside MongoDB so we transfer ~40 KB instead of ~5 MB
+        return formulaTemplateModel.aggregate([
+          { $match: aggMatch },
+          { $sort: { createdAt: -1 } },
+          {
+            $lookup: {
+              from: "subscriptionpackages",
+              localField: "packageId",
+              foreignField: "_id",
+              pipeline: [{ $project: { name: 1 } }],
+              as: "_pkg",
+            },
           },
-        },
-        {
-          $project: {
-            templateName: 1,
-            category: 1,
-            formulaType: 1,
-            description: 1,
-            targetPhMin: 1,
-            targetPhMax: 1,
-            hasElectrolytes: 1,
-            excludedIngredients: 1,
-            methodSteps: 1,
-            activeStatus: 1,
-            isFreeTrial: 1,
-            createdAt: 1,
-            updatedAt: 1,
-            packageId: { $ifNull: [{ $arrayElemAt: ["$_pkg", 0] }, "$packageId"] },
-            ingredientCount: {
-              $sum: {
+          {
+            $project: {
+              templateName: 1,
+              category: 1,
+              formulaType: 1,
+              description: 1,
+              targetPhMin: 1,
+              targetPhMax: 1,
+              hasElectrolytes: 1,
+              excludedIngredients: 1,
+              methodSteps: 1,
+              activeStatus: 1,
+              isFreeTrial: 1,
+              createdAt: 1,
+              updatedAt: 1,
+              packageId: { $ifNull: [{ $arrayElemAt: ["$_pkg", 0] }, "$packageId"] },
+              ingredientCount: {
+                $sum: {
+                  $map: {
+                    input: { $ifNull: ["$phases", []] },
+                    as: "p",
+                    in: { $size: { $ifNull: ["$$p.ingredients", []] } },
+                  },
+                },
+              },
+              phases: {
                 $map: {
                   input: { $ifNull: ["$phases", []] },
                   as: "p",
-                  in: { $size: { $ifNull: ["$$p.ingredients", []] } },
-                },
-              },
-            },
-            phases: {
-              $map: {
-                input: { $ifNull: ["$phases", []] },
-                as: "p",
-                in: {
-                  _id: "$$p._id",
-                  phaseId: "$$p.phaseId",
-                  phaseName: "$$p.phaseName",
-                  minPercentage: "$$p.minPercentage",
-                  maxPercentage: "$$p.maxPercentage",
-                  minItems: "$$p.minItems",
-                  maxItems: "$$p.maxItems",
+                  in: {
+                    _id: "$$p._id",
+                    phaseId: "$$p.phaseId",
+                    phaseName: "$$p.phaseName",
+                    minPercentage: "$$p.minPercentage",
+                    maxPercentage: "$$p.maxPercentage",
+                    minItems: "$$p.minItems",
+                    maxItems: "$$p.maxItems",
+                  },
                 },
               },
             },
           },
-        },
-      ]);
-    }
-
-    memoryCache.set(cacheKey, templates, 5 * 60 * 1000);
+        ]);
+      },
+      5 * 60 * 1000
+    );
 
     res.status(200).json({
       message: "Formula Templates retrieved successfully",
@@ -215,36 +214,33 @@ class FormulaTemplateService {
 
   getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const { id } = validation.templateIdParamSchema.parse(req.params);
-    const userRole = (req as any).user.role;
-    const userId = (req as any).user._id;
+    const user = (req as any).user;
+    const userRole = user.role;
 
     const itemCacheKey = `templates:item:${id}`;
-    let template = memoryCache.get<any>(itemCacheKey);
-
-    if (!template) {
-      template = await formulaTemplateModel
-        .findById(id)
-        .populate("packageId", "name")
-        .populate("excludedIngredients", "commercialName inciName")
-        .populate("phases.phaseId", "name code description assignedCategories")
-        .populate("phases.allowedCategories.categoryId", "name code iconEnum description")
-        .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId technicalDescription usageGuidelines chemistry")
-        .lean();
-
-      if (template) {
-        memoryCache.set(itemCacheKey, template, 5 * 60 * 1000);
-      }
-    }
-
-    if (!template) {
-      throw new BadRequestException("Formula Template not found");
-    }
+    const template = await memoryCache.getOrSet(
+      itemCacheKey,
+      async () => {
+        const doc = await formulaTemplateModel
+          .findById(id)
+          .populate("packageId", "name")
+          .populate("excludedIngredients", "commercialName inciName")
+          .populate("phases.phaseId", "name code description assignedCategories")
+          .populate("phases.allowedCategories.categoryId", "name code iconEnum description")
+          .populate("phases.ingredients.ingredientId", "commercialName inciName supplier internalCode categoryId technicalDescription usageGuidelines chemistry")
+          .lean();
+        if (!doc) {
+          throw new BadRequestException("Formula Template not found");
+        }
+        return doc;
+      },
+      5 * 60 * 1000
+    );
 
     // Check access for regular users
     if (userRole !== "admin") {
-      const user = await userModel.findById(userId).lean();
       if (hasActivePaidSubscription(user)) {
-        const purchasedPackages = user?.purchasedPackages.map(String) || [];
+        const purchasedPackages = (user?.purchasedPackages || []).map(String);
         if (!purchasedPackages.includes(String((template.packageId as any)?._id || template.packageId))) {
           throw new BadRequestException("You have not purchased access to this template");
         }
@@ -268,8 +264,8 @@ class FormulaTemplateService {
 
     if (data.isFreeTrial === true) {
       await formulaTemplateModel.updateMany(
-        { _id: { $ne: id } },
-        { isFreeTrial: false }
+        { _id: { $ne: id }, isFreeTrial: true },
+        { $set: { isFreeTrial: false } }
       );
     }
 

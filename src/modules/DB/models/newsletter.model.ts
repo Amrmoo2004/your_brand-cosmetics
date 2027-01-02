@@ -24,6 +24,8 @@ const newsletterSchema = new Schema<INewsletterSubscriber>(
   { timestamps: true }
 );
 
+newsletterSchema.index({ unsubscribed: 1 });
+
 export const newsletterModel = model<INewsletterSubscriber>(
   "NewsletterSubscriber",
   newsletterSchema

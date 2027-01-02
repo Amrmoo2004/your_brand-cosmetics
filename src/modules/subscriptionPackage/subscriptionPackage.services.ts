@@ -64,14 +64,11 @@ class SubscriptionPackageService {
     });
   };
 
-  getAllAdmin = async (_req: Request, res: Response, _next: NextFunction): Promise<void> => {
-    const cacheKey = "packages:all";
-    let packages = memoryCache.get<any[]>(cacheKey);
+  private getCachedPackages = (): Promise<any[]> =>
+    memoryCache.getOrSet("packages:all", fetchPackagesWithTemplateCounts, 2 * 60 * 1000);
 
-    if (!packages) {
-      packages = await fetchPackagesWithTemplateCounts();
-      memoryCache.set(cacheKey, packages, 2 * 60 * 1000);
-    }
+  getAllAdmin = async (_req: Request, res: Response, _next: NextFunction): Promise<void> => {
+    const packages = await this.getCachedPackages();
 
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
     res.status(200).json({
@@ -82,13 +79,7 @@ class SubscriptionPackageService {
   };
 
   getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const cacheKey = "packages:all";
-    let packages = memoryCache.get<any[]>(cacheKey);
-
-    if (!packages) {
-      packages = await fetchPackagesWithTemplateCounts();
-      memoryCache.set(cacheKey, packages, 2 * 60 * 1000);
-    }
+    const packages = await this.getCachedPackages();
 
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
     res.setHeader("Vary", "CF-IPCountry");
@@ -119,24 +110,25 @@ class SubscriptionPackageService {
   getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const { id } = validation.packageIdParamSchema.parse(req.params);
 
-    const [subscriptionPackage, templateCount] = await Promise.all([
-      subscriptionPackageModel.findById(id).lean(),
-      formulaTemplateModel.countDocuments({
-        packageId: id,
-        activeStatus: { $ne: false },
-      }),
-    ]);
-    if (!subscriptionPackage) {
-      throw new BadRequestException("Subscription Package not found");
+    const cachedPackages = await this.getCachedPackages();
+    let raw = cachedPackages.find((p: any) => String(p._id) === id);
+
+    if (!raw) {
+      const [subscriptionPackage, templateCount] = await Promise.all([
+        subscriptionPackageModel.findById(id).lean(),
+        formulaTemplateModel.countDocuments({
+          packageId: id,
+          activeStatus: { $ne: false },
+        }),
+      ]);
+      if (!subscriptionPackage) {
+        throw new BadRequestException("Subscription Package not found");
+      }
+      raw = { ...subscriptionPackage, templateCount };
     }
 
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
     res.setHeader("Vary", "CF-IPCountry");
-
-    const raw = {
-      ...subscriptionPackage,
-      templateCount,
-    };
 
     if (isRequestAdmin(req)) {
       res.status(200).json({

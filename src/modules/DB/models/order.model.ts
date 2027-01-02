@@ -26,7 +26,6 @@ const orderSchema = new Schema<IOrder>(
       type: Schema.Types.ObjectId,
       ref: "User",
       required: true,
-      index: true,
     },
     packageId: {
       type: Schema.Types.ObjectId,
@@ -50,7 +49,6 @@ const orderSchema = new Schema<IOrder>(
       type: String,
       required: true,
       unique: true,
-      index: true,
     },
     transactionId: {
       type: String,
@@ -91,6 +89,7 @@ const orderSchema = new Schema<IOrder>(
 );
 
 orderSchema.index({ userId: 1, createdAt: -1 });
+orderSchema.index({ userId: 1, status: 1, paidAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
 
 export const orderModel = mongoose.model<IOrder>("Order", orderSchema);

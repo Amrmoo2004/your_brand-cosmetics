@@ -5,7 +5,14 @@ interface CacheEntry<T> {
 
 class MemoryCache {
   private store = new Map<string, CacheEntry<unknown>>();
+  private inFlight = new Map<string, Promise<unknown>>();
   private maxEntries = 2000;
+  private generation = 0;
+
+  constructor() {
+    const timer = setInterval(() => this.pruneExpired(), 5 * 60 * 1000);
+    if (typeof timer.unref === "function") timer.unref();
+  }
 
   get<T>(key: string): T | undefined {
     const entry = this.store.get(key);
@@ -33,14 +40,51 @@ class MemoryCache {
     this.store.set(key, { value, expiresAt: Date.now() + ttlMs });
   }
 
+  async getOrSet<T>(
+    key: string,
+    loader: () => Promise<T>,
+    ttlMs = 5 * 60 * 1000
+  ): Promise<T> {
+    const cached = this.get<T>(key);
+    if (cached !== undefined) return cached;
+
+    const pending = this.inFlight.get(key);
+    if (pending) return pending as Promise<T>;
+
+    const startGen = this.generation;
+    const promise = loader()
+      .then((val) => {
+        if (this.generation === startGen && val !== undefined) {
+          this.set(key, val, ttlMs);
+        }
+        return val;
+      })
+      .finally(() => {
+        if (this.inFlight.get(key) === promise) {
+          this.inFlight.delete(key);
+        }
+      });
+
+    this.inFlight.set(key, promise);
+    return promise;
+  }
+
   delete(key: string): void {
+    this.generation++;
     this.store.delete(key);
+    this.inFlight.delete(key);
   }
 
   invalidatePrefix(prefix: string): void {
+    this.generation++;
     for (const key of this.store.keys()) {
       if (key.startsWith(prefix)) {
         this.store.delete(key);
+      }
+    }
+    for (const key of this.inFlight.keys()) {
+      if (key.startsWith(prefix)) {
+        this.inFlight.delete(key);
       }
     }
   }
@@ -55,7 +99,9 @@ class MemoryCache {
   }
 
   clear(): void {
+    this.generation++;
     this.store.clear();
+    this.inFlight.clear();
   }
 }
 

@@ -72,42 +72,38 @@ emailEmitter.on("sendNewBlogNotification", async (blog: any) => {
     try {
         if (!blog || blog.status !== "published") return;
 
-        const [users, subscribers] = await Promise.all([
+        const [allUsers, allSubscribers] = await Promise.all([
             userModel
-                .find({
-                    email: { $exists: true, $ne: "" },
-                    emailNotificationsEnabled: { $ne: false },
-                })
-                .select("email")
+                .find({ email: { $exists: true, $ne: "" } })
+                .select("email emailNotificationsEnabled")
                 .lean(),
             newsletterModel
-                .find({
-                    email: { $exists: true, $ne: "" },
-                    unsubscribed: { $ne: true },
-                })
-                .select("email")
+                .find({ email: { $exists: true, $ne: "" } })
+                .select("email unsubscribed")
                 .lean(),
         ]);
 
         // Exclude anyone who explicitly opted out in either collection
-        const [optedOutUsers, optedOutSubs] = await Promise.all([
-            userModel.find({ emailNotificationsEnabled: false }).select("email").lean(),
-            newsletterModel.find({ unsubscribed: true }).select("email").lean(),
-        ]);
         const optedOutSet = new Set<string>();
-        for (const u of optedOutUsers) {
-            if (u?.email) optedOutSet.add(String(u.email).trim().toLowerCase());
-        }
-        for (const s of optedOutSubs) {
-            if (s?.email) optedOutSet.add(String(s.email).trim().toLowerCase());
-        }
-
         const recipientSet = new Set<string>();
-        for (const u of users) {
-            if (u?.email) recipientSet.add(String(u.email).trim().toLowerCase());
+
+        for (const u of allUsers) {
+            if (!u?.email) continue;
+            const normalized = String(u.email).trim().toLowerCase();
+            if (u.emailNotificationsEnabled === false) {
+                optedOutSet.add(normalized);
+            } else {
+                recipientSet.add(normalized);
+            }
         }
-        for (const s of subscribers) {
-            if (s?.email) recipientSet.add(String(s.email).trim().toLowerCase());
+        for (const s of allSubscribers) {
+            if (!s?.email) continue;
+            const normalized = String(s.email).trim().toLowerCase();
+            if (s.unsubscribed === true) {
+                optedOutSet.add(normalized);
+            } else {
+                recipientSet.add(normalized);
+            }
         }
 
         const recipients = Array.from(recipientSet).filter(

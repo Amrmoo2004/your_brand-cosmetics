@@ -1,10 +1,15 @@
 import { Request, Response, NextFunction } from "express";
 import { formulaModel } from "../DB/models/formula.model.js";
+import { formulaTemplateModel } from "../DB/models/formulaTemplate.model.js";
+import { userModel } from "../DB/models/user.model.js";
+import { hasActivePaidSubscription } from "../../middlewares/subscription.middleware.js";
+import { getDesignatedTrialTemplateId } from "../formulaTemplate/formulaTemplate.services.js";
+import { memoryCache } from "../../utilites/cache/memoryCache.js";
 import { BadRequestException } from "../../utilites/response/response.js";
 import { stripUndefined } from "../../utilites/helpers/stripUndefined.js";
 import { calculateBatchWeights } from "../../services/batchCalculation.service.js";
 import { validateFormula } from "../../services/autoValidation.service.js";
-import { balanceFormulaQS } from "../../services/qsBalancer.service.js";
+import { balanceFormulaQS, loadFormulaContext } from "../../services/qsBalancer.service.js";
 import * as validation from "./formula.validation.js";
 
 class FormulaService {
@@ -22,15 +27,7 @@ class FormulaService {
 
     // Require an active paid subscription to create/save formulas (admins exempt)
     if ((req as any).user.role !== "admin") {
-      const { userModel } = await import("../DB/models/user.model.js");
-      const { hasActivePaidSubscription } = await import(
-        "../../middlewares/subscription.middleware.js"
-      );
-      const user = await userModel
-        .findById(userId)
-        .select("planStatus subscriptionEndDate purchasedPackages")
-        .lean();
-      if (!hasActivePaidSubscription(user)) {
+      if (!hasActivePaidSubscription((req as any).user)) {
         throw new BadRequestException(
           "An active subscription package is required to create and save formulas. Please subscribe to unlock full access."
         );
@@ -41,8 +38,11 @@ class FormulaService {
     const hasIngredients = phases.some((p) => p.ingredients && p.ingredients.length > 0);
 
     if (hasIngredients) {
+      const templateIdStr = data.templateId?.toString();
+      const formulaCtx = await loadFormulaContext(phases as any, templateIdStr);
+
       // 1. Auto-balance Q.S. (Quantum Satis) for primary solvent or lipid base
-      const qsResult = await balanceFormulaQS(phases as any, data.templateId?.toString());
+      const qsResult = await balanceFormulaQS(phases as any, templateIdStr, formulaCtx);
       phases = qsResult.phases as any;
 
       // 2. Strict Formula Validation
@@ -58,7 +58,8 @@ class FormulaService {
             })),
           })),
         },
-        data.templateId?.toString()
+        templateIdStr,
+        formulaCtx
       );
 
       const hasErrors = checks.some((c) => c.status === "error");
@@ -116,12 +117,17 @@ class FormulaService {
     const userId = (req as any).user._id;
     const isAdmin = (req as any).user.role === "admin";
 
-    const { formulaTemplateModel } = await import("../DB/models/formulaTemplate.model.js");
-    const template = await formulaTemplateModel.findById(templateId).lean();
-
-    if (!template) {
-      throw new BadRequestException("Formula Template not found");
-    }
+    const template = await memoryCache.getOrSet(
+      `templates:raw:${templateId}`,
+      async () => {
+        const doc = await formulaTemplateModel.findById(templateId).lean();
+        if (!doc) {
+          throw new BadRequestException("Formula Template not found");
+        }
+        return doc;
+      },
+      5 * 60 * 1000
+    );
 
     let consumedFreeTrial = false;
 
@@ -131,22 +137,9 @@ class FormulaService {
     // - Non-paid users with an available Free Trial (freeTrialFormulasUsed < 1) can create
     //   1 formula using the designated Free Trial template completely isolated from payment.
     if (!isAdmin) {
-      const { userModel } = await import("../DB/models/user.model.js");
-      const { hasActivePaidSubscription } = await import(
-        "../../middlewares/subscription.middleware.js"
-      );
-      const { getDesignatedTrialTemplateId } = await import(
-        "../formulaTemplate/formulaTemplate.services.js"
-      );
-      const { memoryCache } = await import("../../utilites/cache/memoryCache.js");
-
-      const user = await userModel
-        .findById(userId)
-        .select("planStatus subscriptionEndDate purchasedPackages freeTrialFormulasUsed")
-        .lean();
-
+      const user = (req as any).user;
       const hasPaid = hasActivePaidSubscription(user);
-      const purchasedPackages = user?.purchasedPackages?.map(String) || [];
+      const purchasedPackages = (user?.purchasedPackages || []).map(String);
 
       if (hasPaid) {
         if (
@@ -335,8 +328,11 @@ class FormulaService {
       );
 
       if (hasIngredients) {
+        const templateIdStr = existing.templateId?.toString();
+        const formulaCtx = await loadFormulaContext(phases as any, templateIdStr);
+
         // 1. Auto-balance Q.S. (Quantum Satis) for primary solvent or lipid base
-        const qsResult = await balanceFormulaQS(phases as any, existing.templateId?.toString());
+        const qsResult = await balanceFormulaQS(phases as any, templateIdStr, formulaCtx);
         phases = qsResult.phases as any;
 
         // 2. Strict Formula Validation
@@ -352,7 +348,8 @@ class FormulaService {
               })),
             })),
           },
-          existing.templateId?.toString()
+          templateIdStr,
+          formulaCtx
         );
 
         const hasErrors = checks.some((c) => c.status === "error");

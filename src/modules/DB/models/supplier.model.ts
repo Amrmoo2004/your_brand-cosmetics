@@ -107,7 +107,6 @@ const supplierSchema = new Schema<ISupplier>(
       type: String,
       enum: SUPPLIER_STATUS_OPTIONS,
       default: "pending",
-      index: true,
     },
     adminNotes: {
       type: String,
@@ -131,5 +130,7 @@ const supplierSchema = new Schema<ISupplier>(
 
 supplierSchema.index({ status: 1, isFeatured: -1, createdAt: -1 });
 supplierSchema.index({ specialty: 1, status: 1 });
+supplierSchema.index({ email: 1, status: 1 });
+supplierSchema.index({ createdAt: -1 });
 
 export const supplierModel = mongoose.model<ISupplier>("Supplier", supplierSchema);

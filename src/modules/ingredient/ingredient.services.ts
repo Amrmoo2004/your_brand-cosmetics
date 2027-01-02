@@ -9,10 +9,10 @@ import * as validation from "./ingredient.validation.js";
 class IngredientService {
   constructor() {}
 
-  private generateInternalCode = async (): Promise<string> => {
+  private generateInternalCode = async (offset = 0): Promise<string> => {
     const lastIngredient = await ingredientModel
-      .findOne()
-      .sort({ createdAt: -1 })
+      .findOne({ internalCode: /^ING-\d+$/ })
+      .sort({ internalCode: -1 })
       .select("internalCode")
       .lean();
 
@@ -24,7 +24,7 @@ class IngredientService {
       }
     }
 
-    return `ING-${String(nextNumber).padStart(5, "0")}`;
+    return `ING-${String(nextNumber + offset).padStart(5, "0")}`;
   };
 
   private sanitizeChemistry = (chem?: Record<string, any>) => {
@@ -44,23 +44,35 @@ class IngredientService {
     const data = validation.createIngredientSchema.parse(req.body);
     const userId = (req as any).user._id;
 
-    const categoryExists = await ingredientCategoryModel.findById(data.categoryId);
+    const categoryExists = await ingredientCategoryModel.exists({ _id: data.categoryId });
     if (!categoryExists) {
       throw new BadRequestException("Category not found");
     }
 
-    const internalCode = await this.generateInternalCode();
     const cleanedChemistry = this.sanitizeChemistry(data.chemistry as any);
 
-    const ingredient = await ingredientModel.create(
-      stripUndefined({
-        ...data,
-        ...(cleanedChemistry ? { chemistry: cleanedChemistry } : {}),
-        internalCode,
-        createdBy: userId,
-      }) as any
-    );
+    let ingredient: any;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const internalCode = await this.generateInternalCode(attempt);
+      try {
+        ingredient = await ingredientModel.create(
+          stripUndefined({
+            ...data,
+            ...(cleanedChemistry ? { chemistry: cleanedChemistry } : {}),
+            internalCode,
+            createdBy: userId,
+          }) as any
+        );
+        break;
+      } catch (err: any) {
+        if (err?.code === 11000 && attempt < 4) {
+          continue;
+        }
+        throw err;
+      }
+    }
     memoryCache.invalidatePrefix("ingredients:");
+    memoryCache.invalidatePrefix("categories:");
 
     res.status(201).json({
       message: "Ingredient created successfully",
@@ -69,39 +81,39 @@ class IngredientService {
   };
 
   private getCatalog = async () => {
-    const cached = memoryCache.get<any[]>("ingredients:catalog");
-    if (cached) return cached;
+    return memoryCache.getOrSet(
+      "ingredients:catalog",
+      async () => {
+        const [rawIngredients, rawCategories] = await Promise.all([
+          ingredientModel
+            .find({})
+            .select(
+              "commercialName inciName categoryId primaryFunction usageGuidelines chemistry originSource compatibilityScore certifications createdAt"
+            )
+            .sort({ createdAt: -1 })
+            .lean(),
+          ingredientCategoryModel.find({}).select("name code iconEnum").lean(),
+        ]);
 
-    const [rawIngredients, rawCategories] = await Promise.all([
-      ingredientModel
-        .find({})
-        .select(
-          "commercialName inciName categoryId primaryFunction usageGuidelines chemistry originSource compatibilityScore certifications createdAt"
-        )
-        .sort({ createdAt: -1 })
-        .lean(),
-      ingredientCategoryModel.find({}).select("name code iconEnum").lean(),
-    ]);
+        const categoryMap = new Map<string, any>();
+        for (const cat of rawCategories) {
+          categoryMap.set(String(cat._id), cat);
+        }
 
-    const categoryMap = new Map<string, any>();
-    for (const cat of rawCategories) {
-      categoryMap.set(String(cat._id), cat);
-    }
-
-    const catalog = rawIngredients.map((ing: any) => {
-      const catIdStr = ing.categoryId ? String(ing.categoryId) : "";
-      const catDoc = catIdStr ? categoryMap.get(catIdStr) || null : null;
-      return {
-        ...ing,
-        categoryId: catDoc || ing.categoryId,
-        _catIdStr: catIdStr,
-        _searchHaystack: `${ing.commercialName || ""} ${ing.inciName || ""} ${ing.primaryFunction || ""} ${catDoc?.name || ""}`.toLowerCase(),
-        _catHaystack: `${ing.primaryFunction || ""} ${catDoc?.name || ""}`.toLowerCase(),
-      };
-    });
-
-    memoryCache.set("ingredients:catalog", catalog, 10 * 60 * 1000);
-    return catalog;
+        return rawIngredients.map((ing: any) => {
+          const catIdStr = ing.categoryId ? String(ing.categoryId) : "";
+          const catDoc = catIdStr ? categoryMap.get(catIdStr) || null : null;
+          return {
+            ...ing,
+            categoryId: catDoc || ing.categoryId,
+            _catIdStr: catIdStr,
+            _searchHaystack: `${ing.commercialName || ""} ${ing.inciName || ""} ${ing.primaryFunction || ""} ${catDoc?.name || ""}`.toLowerCase(),
+            _catHaystack: `${ing.primaryFunction || ""} ${catDoc?.name || ""}`.toLowerCase(),
+          };
+        });
+      },
+      10 * 60 * 1000
+    );
   };
 
   private computeStatsFromCatalog = (catalog: any[]) => {
@@ -144,15 +156,6 @@ class IngredientService {
   getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const query = validation.ingredientQuerySchema.parse(req.query);
     const qLower = (query.q?.trim() || "").slice(0, 100).toLowerCase();
-    const shouldCache = !qLower;
-    const cacheKey = `ingredients:list:${JSON.stringify({ ...query, q: "" })}`;
-    if (shouldCache) {
-      const cached = memoryCache.get<any>(cacheKey);
-      if (cached) {
-        res.status(200).json(cached);
-        return;
-      }
-    }
 
     const catalog = await this.getCatalog();
     const stats = this.computeStatsFromCatalog(catalog);
@@ -209,23 +212,26 @@ class IngredientService {
       ingredients: pageItems,
     };
 
-    if (shouldCache) {
-      memoryCache.set(cacheKey, payload, 5 * 60 * 1000);
-    }
     res.status(200).json(payload);
   };
 
   getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const { id } = validation.ingredientIdParamSchema.parse(req.params);
 
-    const ingredient = await ingredientModel
-      .findById(id)
-      .populate("categoryId", "name code iconEnum")
-      .lean();
-
-    if (!ingredient) {
-      throw new BadRequestException("Ingredient not found");
-    }
+    const ingredient = await memoryCache.getOrSet(
+      `ingredients:item:${id}`,
+      async () => {
+        const doc = await ingredientModel
+          .findById(id)
+          .populate("categoryId", "name code iconEnum")
+          .lean();
+        if (!doc) {
+          throw new BadRequestException("Ingredient not found");
+        }
+        return doc;
+      },
+      5 * 60 * 1000
+    );
 
     res.status(200).json({
       message: "Ingredient retrieved successfully",
@@ -238,7 +244,7 @@ class IngredientService {
     const data = validation.updateIngredientSchema.parse(req.body);
 
     if (data.categoryId) {
-      const categoryExists = await ingredientCategoryModel.findById(data.categoryId);
+      const categoryExists = await ingredientCategoryModel.exists({ _id: data.categoryId });
       if (!categoryExists) {
         throw new BadRequestException("Category not found");
       }
@@ -258,6 +264,9 @@ class IngredientService {
       throw new BadRequestException("Ingredient not found");
     }
     memoryCache.invalidatePrefix("ingredients:");
+    if (data.categoryId) {
+      memoryCache.invalidatePrefix("categories:");
+    }
 
     res.status(200).json({
       message: "Ingredient updated successfully",
@@ -273,6 +282,7 @@ class IngredientService {
       throw new BadRequestException("Ingredient not found");
     }
     memoryCache.invalidatePrefix("ingredients:");
+    memoryCache.invalidatePrefix("categories:");
 
     res.status(200).json({
       message: "Ingredient deleted successfully",

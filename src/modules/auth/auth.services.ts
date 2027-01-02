@@ -75,7 +75,7 @@ class AuthService {
     const data = validation.signupSchema.parse(req.body);
     const normalizedEmail = data.email.trim().toLowerCase();
 
-    const existingUser = await userModel.findOne({ email: normalizedEmail });
+    const existingUser = await userModel.exists({ email: normalizedEmail });
     if (existingUser) {
       throw new BadRequestException("Email is already registered");
     }
@@ -177,7 +177,10 @@ class AuthService {
       await incrementCounter(lockKey, LOGIN_LOCK_WINDOW_MS).catch(() => {});
     };
 
-    const user = await userModel.findOne({ email: normalizedEmail });
+    const user = await userModel
+      .findOne({ email: normalizedEmail })
+      .select("firstName lastName email companyName role password googleId")
+      .lean();
     if (!user) {
       await registerFailure();
       throw new BadRequestException("Invalid credentials");
@@ -354,6 +357,7 @@ class AuthService {
     // Invalidate existing refresh sessions upon password reset
     user.refreshTokenHash = undefined;
     await user.save();
+    memoryCache.delete(`auth:user:${String(user._id)}`);
 
     // Password reset also lifts any login lockout on this account
     await resetCounter(`login:fail:${hashToken(normalizedEmail)}`).catch(() => {});
@@ -381,7 +385,10 @@ class AuthService {
 
     const [blacklisted, user] = await Promise.all([
       isTokenBlacklisted(refreshToken),
-      userModel.findById(decoded.id).select("+refreshTokenHash"),
+      userModel
+        .findById(decoded.id)
+        .select("firstName lastName email companyName role +refreshTokenHash")
+        .lean(),
     ]);
 
     if (blacklisted) {
@@ -406,8 +413,7 @@ class AuthService {
     }
 
     // Blacklist old refresh token & issue brand-new rotated pair
-    await blacklistToken(refreshToken);
-    await this.issueSession(res, user);
+    await Promise.all([blacklistToken(refreshToken), this.issueSession(res, user)]);
 
     res.status(200).json({
       message: "Session refreshed",

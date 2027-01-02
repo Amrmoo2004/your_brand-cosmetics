@@ -24,18 +24,23 @@ function slugify(text: string): string {
 
 async function ensureUniqueSlug(desired: string, excludeId?: string): Promise<string> {
   const base = slugify(desired);
-  let candidate = base;
-  let counter = 2;
-
-  while (true) {
-    const query: any = { slug: candidate };
-    if (excludeId && mongoose.isValidObjectId(excludeId)) {
-      query._id = { $ne: excludeId };
-    }
-    const exists = await blogModel.exists(query);
-    if (!exists) return candidate;
-    candidate = `${base}-${counter++}`;
+  const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const query: any = { slug: new RegExp(`^${escaped}(?:-\\d+)?$`) };
+  if (excludeId && mongoose.isValidObjectId(excludeId)) {
+    query._id = { $ne: excludeId };
   }
+
+  const existing = await blogModel.find(query).select("slug").lean();
+  if (existing.length === 0) return base;
+
+  const taken = new Set(existing.map((doc: any) => doc.slug));
+  if (!taken.has(base)) return base;
+
+  let counter = 2;
+  while (taken.has(`${base}-${counter}`)) {
+    counter++;
+  }
+  return `${base}-${counter}`;
 }
 
 async function isRequestFromAdmin(req: Request): Promise<boolean> {
@@ -89,54 +94,42 @@ class BlogService {
 
   getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { all, category, featured, search } = req.query;
+      const { all, category, featured, search, full } = req.query;
       const includeDrafts = all === "true" && (await isRequestFromAdmin(req));
-      const trimmedSearch = typeof search === "string" ? search.trim().slice(0, 100) : "";
-      const shouldCache = !trimmedSearch;
-      const cacheKey = `blogs:list:${JSON.stringify({ includeDrafts, category, featured })}`;
-      if (shouldCache) {
-        const cached = memoryCache.get<any[]>(cacheKey);
-        if (cached) {
-          res.status(200).json({
-            message: "Articles retrieved successfully",
-            count: cached.length,
-            blogs: cached,
-          });
-          return;
+      const wantFull = includeDrafts || full === "true";
+      const trimmedSearch = typeof search === "string" ? search.trim().slice(0, 100).toLowerCase() : "";
+      const categoryFilter = typeof category === "string" && category !== "all" ? category : "";
+      const featuredOnly = featured === "true";
+
+      const cacheKey = includeDrafts
+        ? "blogs:list:admin:full"
+        : wantFull
+        ? "blogs:list:published:full"
+        : "blogs:list:published";
+
+      const baseBlogs = await memoryCache.getOrSet(
+        cacheKey,
+        () => {
+          const baseFilter: any = includeDrafts ? {} : { status: "published" };
+          const q = blogModel.find(baseFilter);
+          if (!wantFull) {
+            q.select("-contentEn -contentAr -galleryImages");
+          }
+          return q.sort({ publishedAt: -1, createdAt: -1 }).lean();
+        },
+        5 * 60 * 1000
+      );
+
+      const blogs = baseBlogs.filter((b: any) => {
+        if (categoryFilter && b.category !== categoryFilter) return false;
+        if (featuredOnly && !b.featured) return false;
+        if (trimmedSearch) {
+          const tags = Array.isArray(b.tags) ? b.tags.join(" ") : "";
+          const haystack = `${b.titleEn || ""} ${b.titleAr || ""} ${b.excerptEn || ""} ${b.excerptAr || ""} ${b.category || ""} ${b.authorName || ""} ${tags}`.toLowerCase();
+          if (!haystack.includes(trimmedSearch)) return false;
         }
-      }
-
-      const filter: any = {};
-      if (!includeDrafts) {
-        filter.status = "published";
-      }
-      if (category && typeof category === "string" && category !== "all") {
-        filter.category = category;
-      }
-      if (featured === "true") {
-        filter.featured = true;
-      }
-      if (trimmedSearch) {
-        const regex = new RegExp(trimmedSearch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-        filter.$or = [
-          { titleEn: regex },
-          { titleAr: regex },
-          { excerptEn: regex },
-          { excerptAr: regex },
-          { category: regex },
-          { authorName: regex },
-          { tags: regex },
-        ];
-      }
-
-      const blogs = await blogModel
-        .find(filter)
-        .sort({ publishedAt: -1, createdAt: -1 })
-        .lean();
-
-      if (shouldCache) {
-        memoryCache.set(cacheKey, blogs, 5 * 60 * 1000);
-      }
+        return true;
+      });
 
       res.status(200).json({
         message: "Articles retrieved successfully",

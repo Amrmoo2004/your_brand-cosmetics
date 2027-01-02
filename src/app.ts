@@ -25,7 +25,6 @@ import { startSubscriptionCron } from "./services/subscriptionCron.js";
 import { sanitizePayload } from "./utilites/security/inputGuards.js";
 import { ApplicationException } from "./utilites/response/response.js";
 import { MongoRateLimitStore } from "./utilites/security/rateLimitStore.js";
-import swaggerUi from "swagger-ui-express";
 import fs from "fs";
 
 export const bootstrap = async (): Promise<express.Application> => {
@@ -169,14 +168,7 @@ export const bootstrap = async (): Promise<express.Application> => {
     app.use("/api/blogs", adminUploadJsonParser);
     app.use("/api/templates/import-json", adminUploadJsonParser);
 
-    app.use(
-        express.json({
-            limit: "1mb",
-            verify: (req: any, _res, buf) => {
-                req.rawBody = buf;
-            },
-        })
-    );
+    app.use(express.json({ limit: "1mb" }));
     app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
     // CSRF Origin guard for state-changing cookie-authenticated requests
@@ -254,6 +246,7 @@ export const bootstrap = async (): Promise<express.Application> => {
 
     // Routes
     if (!isProd || process.env.ENABLE_SWAGGER === "true") {
+        const { default: swaggerUi } = await import("swagger-ui-express");
         const swaggerDocument = JSON.parse(
             fs.readFileSync(new URL("../swagger.json", import.meta.url), "utf8")
         );

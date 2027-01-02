@@ -1,5 +1,6 @@
 import { ingredientModel } from "../modules/DB/models/ingredient.model.js";
 import { formulaTemplateModel } from "../modules/DB/models/formulaTemplate.model.js";
+import { memoryCache } from "../utilites/cache/memoryCache.js";
 
 export interface PhaseIngredientInput {
   ingredientId: any;
@@ -13,6 +14,11 @@ export interface PhaseInput {
   ingredients: PhaseIngredientInput[];
 }
 
+export interface FormulaLookupContext {
+  ingredientMap: Map<string, any>;
+  template: any | null;
+}
+
 export interface QSBalanceResult {
   phases: PhaseInput[];
   balanced: boolean;
@@ -22,34 +28,68 @@ export interface QSBalanceResult {
 }
 
 /**
- * Balances the formula by auto-adjusting the primary solvent (Water / Aqua / Solvent)
- * so that the total formula percentage equals exactly 100% (Quantum Satis - Q.S.).
+ * Loads unique ingredients and optional template in parallel with `.lean()` and slim projections.
+ * Pass the returned context to both `balanceFormulaQS` and `validateFormula` to avoid duplicate DB queries.
  */
-export const balanceFormulaQS = async (
-  phases: PhaseInput[],
+export async function loadFormulaContext(
+  phases: { ingredients?: { ingredientId?: any }[] }[],
   templateId?: string
-): Promise<QSBalanceResult> => {
-  if (!phases || phases.length === 0) {
-    return { phases: [], balanced: false, totalPercentage: 0 };
-  }
+): Promise<FormulaLookupContext> {
+  const uniqueIds = [
+    ...new Set(
+      phases
+        .flatMap((p) => (p.ingredients || []).map((i) => i.ingredientId?.toString()))
+        .filter(Boolean)
+    ),
+  ];
 
-  // Extract all unique ingredient IDs
-  const allIngredientIds = phases
-    .flatMap((p) => (p.ingredients || []).map((i) => i.ingredientId?.toString()))
-    .filter(Boolean);
-
-  if (allIngredientIds.length === 0) {
-    return { phases, balanced: false, totalPercentage: 0 };
-  }
-
-  const ingredientDocs = await ingredientModel.find({
-    _id: { $in: allIngredientIds },
-  });
+  const [ingredientDocs, template] = await Promise.all([
+    uniqueIds.length > 0
+      ? ingredientModel
+          .find({ _id: { $in: uniqueIds } })
+          .select("commercialName inciName categoryId primaryFunction usageGuidelines chemistry")
+          .lean()
+      : Promise.resolve([]),
+    templateId
+      ? memoryCache.getOrSet<any | null>(
+          `templates:raw:${templateId}`,
+          async () => {
+            const doc = await formulaTemplateModel.findById(templateId).lean();
+            return doc || null;
+          },
+          5 * 60 * 1000
+        )
+      : Promise.resolve(null),
+  ]);
 
   const ingredientMap = new Map<string, any>();
   for (const doc of ingredientDocs) {
     ingredientMap.set(doc._id.toString(), doc);
   }
+
+  return { ingredientMap, template };
+}
+
+/**
+ * Balances the formula by auto-adjusting the primary solvent (Water / Aqua / Solvent)
+ * so that the total formula percentage equals exactly 100% (Quantum Satis - Q.S.).
+ */
+export const balanceFormulaQS = async (
+  phases: PhaseInput[],
+  templateId?: string,
+  context?: FormulaLookupContext
+): Promise<QSBalanceResult> => {
+  if (!phases || phases.length === 0) {
+    return { phases: [], balanced: false, totalPercentage: 0 };
+  }
+
+  const hasIngredients = phases.some((p) => (p.ingredients || []).length > 0);
+  if (!hasIngredients) {
+    return { phases, balanced: false, totalPercentage: 0 };
+  }
+
+  const { ingredientMap, template } =
+    context ?? (await loadFormulaContext(phases, templateId));
 
   // Find candidate Q.S. ingredient:
   // Priority 0: Explicit isQsBase ingredient defined on the FormulaTemplate (Water or Lipid Base)
@@ -59,32 +99,29 @@ export const balanceFormulaQS = async (
   // Priority 4: First ingredient in a phase whose name contains 'water' or 'aqueous'
   let qsCandidate: { phaseIndex: number; ingIndex: number; name: string } | null = null;
 
-  if (templateId) {
-    const template = await formulaTemplateModel.findById(templateId).lean();
-    if (template?.phases) {
-      const qsIngredientIds = new Set<string>();
-      for (const tp of template.phases) {
-        for (const ti of tp.ingredients || []) {
-          if (ti.isQsBase && ti.ingredientId) {
-            qsIngredientIds.add(ti.ingredientId.toString());
-          }
+  if (template?.phases) {
+    const qsIngredientIds = new Set<string>();
+    for (const tp of template.phases) {
+      for (const ti of tp.ingredients || []) {
+        if (ti.isQsBase && ti.ingredientId) {
+          qsIngredientIds.add(ti.ingredientId.toString());
         }
       }
-      if (qsIngredientIds.size > 0) {
-        for (let pIdx = 0; pIdx < phases.length && !qsCandidate; pIdx++) {
-          const phase = phases[pIdx];
-          if (!phase?.ingredients) continue;
-          for (let iIdx = 0; iIdx < phase.ingredients.length; iIdx++) {
-            const ing = phase.ingredients[iIdx];
-            if (ing && qsIngredientIds.has(ing.ingredientId?.toString())) {
-              const doc = ingredientMap.get(ing.ingredientId?.toString());
-              qsCandidate = {
-                phaseIndex: pIdx,
-                ingIndex: iIdx,
-                name: doc?.commercialName || "Q.S. Base",
-              };
-              break;
-            }
+    }
+    if (qsIngredientIds.size > 0) {
+      for (let pIdx = 0; pIdx < phases.length && !qsCandidate; pIdx++) {
+        const phase = phases[pIdx];
+        if (!phase?.ingredients) continue;
+        for (let iIdx = 0; iIdx < phase.ingredients.length; iIdx++) {
+          const ing = phase.ingredients[iIdx];
+          if (ing && qsIngredientIds.has(ing.ingredientId?.toString())) {
+            const doc = ingredientMap.get(ing.ingredientId?.toString());
+            qsCandidate = {
+              phaseIndex: pIdx,
+              ingIndex: iIdx,
+              name: doc?.commercialName || "Q.S. Base",
+            };
+            break;
           }
         }
       }

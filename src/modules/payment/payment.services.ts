@@ -265,6 +265,94 @@ function computeOrderAccessDays(
 class PaymentService {
   constructor() {}
 
+  private async activatePaidOrder(params: {
+    userId: any;
+    claimedOrder: any;
+    orderPackages: Awaited<ReturnType<typeof loadOrderPackages>>;
+    paidAt: Date;
+    fallbackDays: number;
+    encryptedCardToken?: string | undefined;
+    cardLastFour?: string | undefined;
+    cardBrand?: string | undefined;
+  }): Promise<Date> {
+    const {
+      userId,
+      claimedOrder,
+      orderPackages,
+      paidAt,
+      fallbackDays,
+      encryptedCardToken,
+      cardLastFour,
+      cardBrand,
+    } = params;
+
+    const durationDays = computeOrderAccessDays(
+      claimedOrder,
+      orderPackages.packages,
+      fallbackDays
+    );
+    const candidateEndDate = new Date();
+    candidateEndDate.setDate(candidateEndDate.getDate() + durationDays);
+
+    // Never shorten an existing active subscription (e.g. yearly user adding a monthly bundle)
+    const currentUser = await userModel
+      .findById(userId)
+      .select("planStatus subscriptionEndDate")
+      .lean();
+    const existingEnd =
+      currentUser?.planStatus === "active" && currentUser?.subscriptionEndDate
+        ? new Date(currentUser.subscriptionEndDate)
+        : null;
+    const subscriptionEndDate =
+      existingEnd && existingEnd.getTime() > candidateEndDate.getTime()
+        ? existingEnd
+        : candidateEndDate;
+
+    const userUpdate: Record<string, unknown> = {
+      $addToSet: { purchasedPackages: { $each: orderPackages.ids } },
+      $set: {
+        planStatus: "active",
+        subscriptionEndDate,
+      },
+    };
+
+    if (encryptedCardToken) {
+      (userUpdate.$set as Record<string, unknown>).cardToken = encryptedCardToken;
+      if (cardLastFour) {
+        (userUpdate.$set as Record<string, unknown>).cardLastFour = cardLastFour;
+      }
+      if (cardBrand) {
+        (userUpdate.$set as Record<string, unknown>).cardBrand = cardBrand;
+      }
+    }
+
+    const updatedUser = await userModel.findByIdAndUpdate(userId, userUpdate, {
+      returnDocument: "after",
+    });
+    memoryCache.delete(`auth:user:${String(userId)}`);
+    memoryCache.delete(`subscription:${String(userId)}`);
+
+    if (updatedUser?.email) {
+      emailEmitter.emit("sendInvoiceEmail", {
+        customerName:
+          [updatedUser.firstName, updatedUser.lastName].filter(Boolean).join(" ") ||
+          "Valued Customer",
+        customerEmail: updatedUser.email,
+        orderId: claimedOrder.kashierOrderId,
+        transactionId: claimedOrder.transactionId,
+        packageName: orderPackages.packageName || "Subscription Plan",
+        amount: claimedOrder.amount,
+        currency: claimedOrder.currency || "EGP",
+        paymentMethod: claimedOrder.paymentMethod || cardBrand || "Card",
+        ...(cardLastFour ? { cardLastFour } : {}),
+        paidAt: claimedOrder.paidAt || paidAt,
+        subscriptionEndDate,
+      });
+    }
+
+    return subscriptionEndDate;
+  }
+
   /**
    * Public endpoint: returns detected visitor country/currency (via Cloudflare CF-IPCountry)
    * and current exchange rate settings. Marked no-store so CDNs never mix countries across visitors.
@@ -390,7 +478,7 @@ class PaymentService {
     const subscriptionPackage = selectedPackages[0] as any;
 
     // 2. Check if user already has an ACTIVE (non-expired) purchase of any of these packages
-    const user = await userModel.findById(userId);
+    const user = (req as any).user;
     if (!user) {
       throw new BadRequestException("User not found");
     }
@@ -401,7 +489,7 @@ class PaymentService {
     const hasActivePaid = user.planStatus === "active" && !isExpired;
 
     if (hasActivePaid) {
-      const owned = new Set(user.purchasedPackages.map((pkg) => pkg.toString()));
+      const owned = new Set((user.purchasedPackages || []).map((pkg: any) => pkg.toString()));
       const alreadyOwned = selectedPackages.find((p: any) => owned.has(String(p._id)));
       if (alreadyOwned) {
         throw new BadRequestException(
@@ -616,55 +704,13 @@ class PaymentService {
       return;
     }
 
-    const durationDays = computeOrderAccessDays(claimedOrder, orderPackages.packages, 30);
-    const candidateEndDate = new Date();
-    candidateEndDate.setDate(candidateEndDate.getDate() + durationDays);
-
-    // Never shorten an existing active subscription (e.g. yearly user adding a monthly bundle)
-    const currentUser = await userModel
-      .findById(userId)
-      .select("planStatus subscriptionEndDate")
-      .lean();
-    const existingEnd =
-      currentUser?.planStatus === "active" && currentUser?.subscriptionEndDate
-        ? new Date(currentUser.subscriptionEndDate)
-        : null;
-    const subscriptionEndDate =
-      existingEnd && existingEnd.getTime() > candidateEndDate.getTime()
-        ? existingEnd
-        : candidateEndDate;
-
-    const updatedUser = await userModel.findByIdAndUpdate(
+    const subscriptionEndDate = await this.activatePaidOrder({
       userId,
-      {
-        $addToSet: { purchasedPackages: { $each: orderPackages.ids } },
-        $set: {
-          planStatus: "active",
-          subscriptionEndDate,
-        },
-      },
-      { returnDocument: "after" }
-    );
-    memoryCache.delete(`auth:user:${String(userId)}`);
-    memoryCache.delete(`subscription:${String(userId)}`);
-    memoryCache.invalidatePrefix("templates:list:");
-
-    if (updatedUser?.email) {
-      emailEmitter.emit("sendInvoiceEmail", {
-        customerName:
-          [updatedUser.firstName, updatedUser.lastName].filter(Boolean).join(" ") ||
-          "Valued Customer",
-        customerEmail: updatedUser.email,
-        orderId: claimedOrder.kashierOrderId,
-        transactionId: claimedOrder.transactionId,
-        packageName: orderPackages.packageName || "Subscription Plan",
-        amount: claimedOrder.amount,
-        currency: claimedOrder.currency || "EGP",
-        paymentMethod: claimedOrder.paymentMethod || "Card",
-        paidAt: claimedOrder.paidAt || paidAt,
-        subscriptionEndDate,
-      });
-    }
+      claimedOrder,
+      orderPackages,
+      paidAt,
+      fallbackDays: 30,
+    });
 
     res.status(200).json({
       message: "Subscription activated successfully",
@@ -824,74 +870,18 @@ class PaymentService {
           return;
         }
 
-        // 6. Fetch the order's package(s) to get durationDays
+        // 6. Fetch the order's package(s) and activate subscription
         const orderPackages = await loadOrderPackages(claimedOrder);
-
-        const durationDays = computeOrderAccessDays(claimedOrder, orderPackages.packages, 365);
-
-        // 7. Calculate subscription end date (never shorten an existing active subscription)
-        const candidateEndDate = new Date();
-        candidateEndDate.setDate(candidateEndDate.getDate() + durationDays);
-        const currentUser = await userModel
-          .findById(claimedOrder.userId)
-          .select("planStatus subscriptionEndDate")
-          .lean();
-        const existingEnd =
-          currentUser?.planStatus === "active" && currentUser?.subscriptionEndDate
-            ? new Date(currentUser.subscriptionEndDate)
-            : null;
-        const subscriptionEndDate =
-          existingEnd && existingEnd.getTime() > candidateEndDate.getTime()
-            ? existingEnd
-            : candidateEndDate;
-
-        // 8. Build the user update object
-        const userUpdate: Record<string, unknown> = {
-          $addToSet: { purchasedPackages: { $each: orderPackages.ids } },
-          $set: {
-            planStatus: "active",
-            subscriptionEndDate,
-          },
-        };
-
-        // 9. Save card token on user (encrypted) if provided — for future renewals
-        if (encryptedCardToken) {
-          (userUpdate.$set as Record<string, unknown>).cardToken = encryptedCardToken;
-
-          if (cardLastFour) {
-            (userUpdate.$set as Record<string, unknown>).cardLastFour = cardLastFour;
-          }
-          if (cardBrand) {
-            (userUpdate.$set as Record<string, unknown>).cardBrand = cardBrand;
-          }
-        }
-
-        const updatedUser = await userModel.findByIdAndUpdate(
-          claimedOrder.userId,
-          userUpdate,
-          { returnDocument: "after" }
-        );
-        memoryCache.delete(`auth:user:${String(claimedOrder.userId)}`);
-        memoryCache.delete(`subscription:${String(claimedOrder.userId)}`);
-        memoryCache.invalidatePrefix("templates:list:");
-
-        if (updatedUser?.email) {
-          emailEmitter.emit("sendInvoiceEmail", {
-            customerName:
-              [updatedUser.firstName, updatedUser.lastName].filter(Boolean).join(" ") ||
-              "Valued Customer",
-            customerEmail: updatedUser.email,
-            orderId: claimedOrder.kashierOrderId,
-            transactionId: claimedOrder.transactionId,
-            packageName: orderPackages.packageName || "Subscription Plan",
-            amount: claimedOrder.amount,
-            currency: claimedOrder.currency || "EGP",
-            paymentMethod: claimedOrder.paymentMethod || cardBrand || "Card",
-            cardLastFour: cardLastFour || undefined,
-            paidAt: claimedOrder.paidAt || paidAt,
-            subscriptionEndDate,
-          });
-        }
+        const subscriptionEndDate = await this.activatePaidOrder({
+          userId: claimedOrder.userId,
+          claimedOrder,
+          orderPackages,
+          paidAt,
+          fallbackDays: 365,
+          encryptedCardToken,
+          cardLastFour,
+          cardBrand,
+        });
 
         console.log(
           `[Kashier Webhook] ✅ Payment SUCCESS — Order: ${merchantOrderId}, User: ${order.userId}, Packages: ${orderPackages.ids.map(String).join(",")}, Expires: ${subscriptionEndDate.toISOString()}`
@@ -936,7 +926,7 @@ class PaymentService {
    */
   renewWithToken = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const userId = (req as any).user._id;
-    const user = await userModel.findById(userId);
+    const user = await userModel.findById(userId).select("cardToken").lean();
 
     if (!user) {
       throw new BadRequestException("User not found");
